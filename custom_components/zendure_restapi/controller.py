@@ -727,11 +727,12 @@ class ZendureController:
             return
 
         charging = direction == "charge"
-        full, empty = self._bounds(data)
-        if (charging and full) or (not charging and empty):
-            # The device has closed this direction. Adjusting a limit it
-            # ignores is the write traffic the bound check exists to stop;
-            # the mode loop clears the limit on its next cycle.
+        full, _ = self._bounds(data)
+        # A closed direction is not adjusted: the write traffic exists to stop.
+        # Discharging stays open past the lower SOC bound when PV is generating,
+        # matching the mode loop, so the PV passes through while the device's
+        # own BMS holds the cells back.
+        if (charging and full) or (not charging and not self._discharge_open(data)):
             return
         key = "inputLimit" if charging else "outputLimit"
         try:
@@ -901,6 +902,21 @@ class ZendureController:
         if getattr(self.settings, "coordinated", False) and _below_floor(data):
             empty = True
         return full, empty
+
+    def _discharge_open(self, data: dict[str, Any]) -> bool:
+        """Whether the discharge direction may still move power right now.
+
+        Closed at the device's lower SOC bound — unless PV is generating on the
+        device's own inputs, in which case the output is also what lets that PV
+        reach the house. The device's own BMS still refuses to draw from the
+        cells, so the bound still does its job for the battery; only the PV
+        passes through. A battery below its floor in a cluster is never opened
+        this way: that mark stops cross-feeding, not PV.
+        """
+        _, empty = self._bounds(data)
+        if not empty:
+            return True
+        return _soc_bounds(data)[1] and _solar_watts(data) > 0
 
     # ── Modes ────────────────────────────────────────────────────────────
 
@@ -1104,11 +1120,14 @@ class ZendureController:
         # loop kept ordering into a battery that accepted nothing — 59 trim
         # writes in a quarter of an hour at 100 %, a discharge limit averaging
         # 1353 W at 5 % while nothing flowed — and reported "within 10 W".
-        full, empty = self._bounds(data)
+        full, _ = self._bounds(data)
         mode_charge = mode in (MODE_SMART_MATCHING, MODE_SMART_CHARGE)
         mode_discharge = mode in (MODE_SMART_MATCHING, MODE_SMART_DISCHARGE)
         allow_charge = mode_charge and not full
-        allow_discharge = mode_discharge and not empty
+        # Discharging stays open past the lower SOC bound when PV is generating
+        # on the device's own inputs: the output is what lets that PV reach the
+        # house, while the device's BMS still holds the empty cells back.
+        allow_discharge = mode_discharge and self._discharge_open(data)
 
         # Both thresholds are a distance from zero, expressed as a positive
         # number of watts. Which side of zero is in the name, not in the sign:
@@ -2624,6 +2643,20 @@ def _below_floor(data: dict[str, Any]) -> bool:
         return float(data.get("electricLevel")) < float(data.get("minSoc")) / 10.0
     except (TypeError, ValueError):
         return False
+
+
+def _solar_watts(data: dict[str, Any]) -> float:
+    """PV generation on the device's own inputs, in watts, or 0 when absent.
+
+    A device without panels reports no ``solarInputPower`` (or 0), which is
+    exactly the AC-coupled case where the lower SOC bound still closes the
+    discharge direction. Any positive reading is taken as PV worth passing
+    through to the house.
+    """
+    try:
+        return float(data.get("solarInputPower") or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _refused(data: dict[str, Any], charging: bool) -> str:
