@@ -15,11 +15,11 @@ from .api import ZendureApiError
 from .const import CONF_MODEL, DOMAIN, OPT_TAKE_PART
 from .controller import ZendureController
 from .coordinator import ZendureCoordinator
-from .entity import ZendureEntity
+from .entity import controller_device_id, controller_device_name, ZendureEntity
 from .settings import ZendureSettings
 
 from homeassistant.const import Platform
-from .const import CONF_DEVICE_TYPE, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
+from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONTROLLER_MODEL, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
 from .price_entities import price_entities
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,7 +45,10 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create switches for every reported writable boolean key."""
+    """Create switches for every reported writable boolean key, or the controller's."""
+    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER:
+        await _async_setup_controller(hass, entry, async_add_entities)
+        return
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_PRICE:
         async_add_entities(price_entities(Platform.SWITCH, hass, entry))
         return
@@ -72,28 +75,41 @@ async def async_setup_entry(
         if description.key in data
     ]
 
-    runtime = hass.data[DOMAIN].get(f"{entry.entry_id}_runtime")
-    if runtime is not None:
-        entities += [
-            ZendureSettingSwitch(coordinator, d, device_id, model, runtime["settings"], key)
-            for d, key in SETTING_SWITCHES
-        ]
+    async_add_entities(entities)
+
+
+async def _async_setup_controller(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """The controller's switches: settings, trace recording and Take part."""
+    device_id = entry.data[CONF_DEVICE_ENTRY]
+    coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
+    runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
+    serial = coordinator.device_id or device_id
+    ctrl_id = controller_device_id(serial)
+    ctrl_name = controller_device_name(serial)
+
+    entities: list[SwitchEntity] = [
+        ZendureSettingSwitch(coordinator, d, ctrl_id, CONTROLLER_MODEL, runtime["settings"], key, device_name=ctrl_name)
+        for d, key in SETTING_SWITCHES
+    ]
+    entities.append(
+        ZendureTraceSwitch(coordinator, TRACE_SWITCH, ctrl_id, CONTROLLER_MODEL, runtime["controller"], device_name=ctrl_name)
+    )
+    # Only on a battery under the battery cluster (v1.7.0); the entry
+    # is reloaded when it joins or leaves, so the switch comes and goes.
+    if runtime.get("take_part"):
         entities.append(
-            ZendureTraceSwitch(coordinator, TRACE_SWITCH, device_id, model, runtime["controller"])
+            ZendureSettingSwitch(coordinator, TAKE_PART_SWITCH, ctrl_id, CONTROLLER_MODEL, runtime["settings"], OPT_TAKE_PART, device_name=ctrl_name)
         )
-        # Only on a battery under the battery cluster (v1.7.0); the entry
-        # is reloaded when it joins or leaves, so the switch comes and goes.
-        from . import is_member  # the package imports this module
-        if runtime.get("take_part", is_member(hass, entry.entry_id)):
-            entities.append(
-                ZendureSettingSwitch(coordinator, TAKE_PART_SWITCH, device_id, model, runtime["settings"], OPT_TAKE_PART)
-            )
-        else:
-            # Left the cluster: the switch goes from the registry too.
-            registry = er.async_get(hass)
-            stale = registry.async_get_entity_id("switch", DOMAIN, f"{device_id}_{TAKE_PART_SWITCH.key}")
-            if stale is not None:
-                registry.async_remove(stale)
+    else:
+        # Left the cluster: the switch goes from the registry too.
+        registry = er.async_get(hass)
+        stale = registry.async_get_entity_id("switch", DOMAIN, f"{ctrl_id}_{TAKE_PART_SWITCH.key}")
+        if stale is not None:
+            registry.async_remove(stale)
 
     async_add_entities(entities)
 
@@ -175,8 +191,9 @@ class ZendureTraceSwitch(ZendureEntity, SwitchEntity):
         device_id: str,
         model: str,
         controller: ZendureController,
+        device_name: str | None = None,
     ) -> None:
-        super().__init__(coordinator, description, device_id, model)
+        super().__init__(coordinator, description, device_id, model, device_name=device_name)
         self._controller = controller
 
     async def async_added_to_hass(self) -> None:
@@ -222,8 +239,9 @@ class ZendureSettingSwitch(ZendureEntity, SwitchEntity):
         model: str,
         settings: ZendureSettings,
         option_key: str,
+        device_name: str | None = None,
     ) -> None:
-        super().__init__(coordinator, description, device_id, model)
+        super().__init__(coordinator, description, device_id, model, device_name=device_name)
         self._settings = settings
         self._option_key = option_key
 

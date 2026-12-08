@@ -15,7 +15,10 @@ BATTERY = D.TEMPLATE_BATTERY
 
 def _history(known):
     template = json.loads(D.TEMPLATE.read_text())
-    config = D.build_config(template, known=known, battery=BATTERY, meter=None, external=False, ceiling=3000)
+    config = D.build_config(
+        template, known=known, battery=BATTERY, controller=D.TEMPLATE_CONTROLLER,
+        meter=None, external=False, ceiling=3000,
+    )
     return next(v for v in config["views"] if v.get("title") == "History")
 
 
@@ -23,7 +26,7 @@ def _all():
     template = json.loads(D.TEMPLATE.read_text())
     return {
         c.get("entity") for v in template["views"] for s in v["sections"] for c in s["cards"] if c.get("entity")
-    } | {f"sensor.{BATTERY}measured_charge_efficiency"}
+    } | {f"sensor.{D.TEMPLATE_CONTROLLER}measured_charge_efficiency"}
 
 
 def test_the_reference_section():
@@ -33,7 +36,7 @@ def test_the_reference_section():
     assert any("SolarFlow 3000 Mix AC+" in t and "86.2 %" in t and "| Reference | This battery |" in t for t in texts)
     assert any("state_attr" in t and "'curve'" in t for t in texts)
     tiles = {c.get("entity") for c in section["cards"] if c.get("type") == "tile"}
-    assert tiles == {f"sensor.{BATTERY}house_load_profile", f"sensor.{BATTERY}usage_profile"}
+    assert tiles == {f"sensor.{D.TEMPLATE_CONTROLLER}house_load_profile", f"sensor.{D.TEMPLATE_CONTROLLER}usage_profile"}
 
 
 def test_without_measured_diagnostics_the_section_goes():

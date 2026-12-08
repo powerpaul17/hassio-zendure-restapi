@@ -72,7 +72,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_controller_status",
+              "entity": "sensor.zendure_regulation_controller_status",
               "name": "Integration",
               "icon": "mdi:tag-outline",
               "state_content": "integration_version"
@@ -91,21 +91,21 @@
               "badges": [
                 {
                   "type": "entity",
-                  "entity": "select.zendure_solarflow_3000_mix_ac_operation_mode"
+                  "entity": "select.zendure_regulation_operation_mode"
                 },
                 {
                   "type": "entity",
-                  "entity": "sensor.zendure_solarflow_3000_mix_ac_controller_status"
+                  "entity": "sensor.zendure_regulation_controller_status"
                 },
                 {
                   "type": "entity",
-                  "entity": "binary_sensor.zendure_solarflow_3000_mix_ac_second_controller"
+                  "entity": "binary_sensor.zendure_regulation_second_controller"
                 }
               ]
             },
             {
               "type": "markdown",
-              "content": "{% set c = 'sensor.zendure_solarflow_3000_mix_ac_controller_status' %}\n**Status** {{ states(c) }} - {{ state_attr(c, 'reason') }}\n\n**Direction** {{ state_attr(c, 'direction') }} | **Target** {{ state_attr(c, 'target_power') }} W\n\n**Grid** {{ state_attr(c, 'meter_power') }} W | **Battery** {{ state_attr(c, 'battery_power') }} W\n\n**Meter** {{ state_attr(c, 'meter_active') }} | **Foreign writes** {{ state_attr(c, 'foreign_writes') }} | **Trim writes** {{ state_attr(c, 'trim_writes') }}\n",
+              "content": "{% set c = 'sensor.zendure_regulation_controller_status' %}\n**Status** {{ states(c) }} - {{ state_attr(c, 'reason') }}\n\n**Direction** {{ state_attr(c, 'direction') }} | **Target** {{ state_attr(c, 'target_power') }} W\n\n**Grid** {{ state_attr(c, 'meter_power') }} W | **Battery** {{ state_attr(c, 'battery_power') }} W\n\n**Meter** {{ state_attr(c, 'meter_active') }} | **Foreign writes** {{ state_attr(c, 'foreign_writes') }} | **Trim writes** {{ state_attr(c, 'trim_writes') }}\n",
               "grid_options": {
                 "rows": "auto",
                 "columns": "full"
@@ -113,7 +113,7 @@
             },
             {
               "type": "tile",
-              "entity": "select.zendure_solarflow_3000_mix_ac_operation_mode",
+              "entity": "select.zendure_regulation_operation_mode",
               "icon": "mdi:state-machine",
               "features_position": "bottom",
               "features": [
@@ -128,24 +128,24 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_controller_status",
+              "entity": "sensor.zendure_regulation_controller_status",
               "icon": "mdi:cog-sync-outline"
             },
             {
               "type": "tile",
-              "entity": "switch.zendure_solarflow_3000_mix_ac_trace_recording",
+              "entity": "switch.zendure_regulation_trace_recording",
               "vertical": false,
               "features_position": "bottom"
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_trim_strength",
+              "entity": "number.zendure_regulation_trim_strength",
               "vertical": false,
               "features_position": "bottom"
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_direction_change_delay",
+              "entity": "number.zendure_regulation_direction_change_delay",
               "vertical": false,
               "features_position": "bottom"
             }
@@ -259,7 +259,7 @@
             },
             {
               "type": "gauge",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_charge_efficiency",
+              "entity": "sensor.zendure_regulation_charge_efficiency",
               "min": 0,
               "max": 100,
               "needle": true,
@@ -272,7 +272,7 @@
               "visibility": [
                 {
                   "condition": "numeric_state",
-                  "entity": "sensor.zendure_solarflow_3000_mix_ac_charge_efficiency",
+                  "entity": "sensor.zendure_regulation_charge_efficiency",
                   "above": 0
                 }
               ],
@@ -283,7 +283,7 @@
             },
             {
               "type": "gauge",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_discharge_efficiency",
+              "entity": "sensor.zendure_regulation_discharge_efficiency",
               "min": 0,
               "max": 100,
               "needle": true,
@@ -296,7 +296,7 @@
               "visibility": [
                 {
                   "condition": "numeric_state",
-                  "entity": "sensor.zendure_solarflow_3000_mix_ac_discharge_efficiency",
+                  "entity": "sensor.zendure_regulation_discharge_efficiency",
                   "above": 0
                 }
               ],
@@ -334,7 +334,7 @@
             },
             {
               "type": "tile",
-              "entity": "select.zendure_solarflow_3000_mix_ac_meter_source",
+              "entity": "select.zendure_regulation_meter_source",
               "icon": "mdi:meter-electric-outline",
               "features_position": "bottom",
               "features": [
@@ -349,7 +349,7 @@
             },
             {
               "type": "tile",
-              "entity": "select.zendure_solarflow_3000_mix_ac_soc_protection",
+              "entity": "select.zendure_regulation_soc_protection",
               "icon": "mdi:battery-lock",
               "features_position": "bottom",
               "features": [
@@ -412,7 +412,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_manual_power",
+              "entity": "number.zendure_regulation_manual_power",
               "icon": "mdi:hand-back-right-outline",
               "features_position": "bottom",
               "features": [
@@ -440,7 +440,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_max_charge_power",
+              "entity": "number.zendure_regulation_max_charge_power",
               "features_position": "bottom",
               "features": [
                 {
@@ -451,7 +451,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_max_discharge_power",
+              "entity": "number.zendure_regulation_max_discharge_power",
               "features_position": "bottom",
               "features": [
                 {
@@ -462,7 +462,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_min_charge_power",
+              "entity": "number.zendure_regulation_min_charge_power",
               "features_position": "bottom",
               "features": [
                 {
@@ -473,7 +473,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_min_discharge_power",
+              "entity": "number.zendure_regulation_min_discharge_power",
               "features_position": "bottom",
               "features": [
                 {
@@ -484,7 +484,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_charge_buffer",
+              "entity": "number.zendure_regulation_charge_buffer",
               "features_position": "bottom",
               "features": [
                 {
@@ -495,7 +495,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_discharge_buffer",
+              "entity": "number.zendure_regulation_discharge_buffer",
               "features_position": "bottom",
               "features": [
                 {
@@ -506,7 +506,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_start_charging_at_export",
+              "entity": "number.zendure_regulation_start_charging_at_export",
               "features_position": "bottom",
               "features": [
                 {
@@ -517,7 +517,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_start_discharging_at_import",
+              "entity": "number.zendure_regulation_start_discharging_at_import",
               "features_position": "bottom",
               "features": [
                 {
@@ -528,7 +528,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_stop_charging_below",
+              "entity": "number.zendure_regulation_stop_charging_below",
               "features_position": "bottom",
               "features": [
                 {
@@ -539,7 +539,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_stop_discharging_below",
+              "entity": "number.zendure_regulation_stop_discharging_below",
               "features_position": "bottom",
               "features": [
                 {
@@ -550,7 +550,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_stop_after",
+              "entity": "number.zendure_regulation_stop_after",
               "features_position": "bottom",
               "features": [
                 {
@@ -561,7 +561,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_start_after",
+              "entity": "number.zendure_regulation_start_after",
               "features_position": "bottom",
               "features": [
                 {
@@ -572,7 +572,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_raise_after",
+              "entity": "number.zendure_regulation_raise_after",
               "features_position": "bottom",
               "features": [
                 {
@@ -583,7 +583,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_mode_threshold",
+              "entity": "number.zendure_regulation_mode_threshold",
               "features_position": "bottom",
               "features": [
                 {
@@ -594,7 +594,7 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_solarflow_3000_mix_ac_trim_threshold",
+              "entity": "number.zendure_regulation_trim_threshold",
               "features_position": "bottom",
               "features": [
                 {
@@ -685,11 +685,11 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_charge_efficiency"
+              "entity": "sensor.zendure_regulation_charge_efficiency"
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_discharge_efficiency"
+              "entity": "sensor.zendure_regulation_discharge_efficiency"
             },
             {
               "type": "tile",
@@ -1099,7 +1099,7 @@
             },
             {
               "type": "tile",
-              "entity": "select.zendure_solarflow_3000_mix_ac_external_meter",
+              "entity": "select.zendure_regulation_external_meter",
               "icon": "mdi:meter-electric",
               "features_position": "bottom",
               "features": [
@@ -1170,7 +1170,7 @@
                 },
                 {
                   "type": "entity",
-                  "entity": "select.zendure_solarflow_3000_mix_ac_operation_mode"
+                  "entity": "select.zendure_regulation_operation_mode"
                 }
               ]
             },
@@ -2018,7 +2018,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_controller_status",
+              "entity": "sensor.zendure_regulation_controller_status",
               "icon": "mdi:cog-sync-outline"
             }
           ]
@@ -2744,7 +2744,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_measured_charge_efficiency",
+              "entity": "sensor.zendure_regulation_measured_charge_efficiency",
               "grid_options": {
                 "columns": 12,
                 "rows": 1
@@ -2752,7 +2752,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_measured_discharge_efficiency",
+              "entity": "sensor.zendure_regulation_measured_discharge_efficiency",
               "grid_options": {
                 "columns": 12,
                 "rows": 1
@@ -2760,7 +2760,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_round_trip_efficiency_ac",
+              "entity": "sensor.zendure_regulation_round_trip_efficiency_ac",
               "grid_options": {
                 "columns": 12,
                 "rows": 1
@@ -2768,7 +2768,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_round_trip_efficiency_dc",
+              "entity": "sensor.zendure_regulation_round_trip_efficiency_dc",
               "grid_options": {
                 "columns": 12,
                 "rows": 1
@@ -2788,7 +2788,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_usable_capacity",
+              "entity": "sensor.zendure_regulation_usable_capacity",
               "grid_options": {
                 "columns": 12,
                 "rows": 1
@@ -2796,7 +2796,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_full_cycles",
+              "entity": "sensor.zendure_regulation_full_cycles",
               "features_position": "bottom",
               "features": [
                 {
@@ -2811,7 +2811,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_standby_draw",
+              "entity": "sensor.zendure_regulation_standby_draw",
               "grid_options": {
                 "columns": 12,
                 "rows": 1
@@ -2831,7 +2831,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_response_time",
+              "entity": "sensor.zendure_regulation_response_time",
               "features_position": "bottom",
               "features": [
                 {
@@ -2846,7 +2846,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_grid_tracking_error",
+              "entity": "sensor.zendure_regulation_grid_tracking_error",
               "features_position": "bottom",
               "features": [
                 {
@@ -2861,7 +2861,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_lost_writes",
+              "entity": "sensor.zendure_regulation_lost_writes",
               "features_position": "bottom",
               "features": [
                 {
@@ -2876,7 +2876,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_skipped_peaks",
+              "entity": "sensor.zendure_regulation_skipped_peaks",
               "features_position": "bottom",
               "features": [
                 {
@@ -2891,7 +2891,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_followed_peaks",
+              "entity": "sensor.zendure_regulation_followed_peaks",
               "features_position": "bottom",
               "features": [
                 {
@@ -2906,7 +2906,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_relay_switches",
+              "entity": "sensor.zendure_regulation_relay_switches",
               "features_position": "bottom",
               "features": [
                 {
@@ -2953,7 +2953,7 @@
                 "columns": "full"
               },
               "zendure": {
-                "needs": "sensor.zendure_solarflow_3000_mix_ac_measured_charge_efficiency"
+                "needs": "sensor.zendure_regulation_measured_charge_efficiency"
               }
             },
             {
@@ -2963,12 +2963,12 @@
                 "columns": "full"
               },
               "zendure": {
-                "needs": "sensor.zendure_solarflow_3000_mix_ac_measured_charge_efficiency"
+                "needs": "sensor.zendure_regulation_measured_charge_efficiency"
               }
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_house_load_profile",
+              "entity": "sensor.zendure_regulation_house_load_profile",
               "features_position": "bottom",
               "features": [
                 {
@@ -2983,7 +2983,7 @@
             },
             {
               "type": "tile",
-              "entity": "sensor.zendure_solarflow_3000_mix_ac_usage_profile",
+              "entity": "sensor.zendure_regulation_usage_profile",
               "features_position": "bottom",
               "features": [
                 {

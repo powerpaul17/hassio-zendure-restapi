@@ -1616,6 +1616,15 @@ Nothing breaks, but two things follow. In `quick_charge` at the top the discharg
 
 Recent releases are listed in full. Earlier ones are grouped by minor version, keeping the findings and the fixes that changed behaviour and dropping the housekeeping.
 
+### v1.10.0 — The device and its regulation split
+
+**The battery is two things now: the device and the controller.**
+
+- **The device entry** mirrors the local REST API: the report, the packs, the power, the integrated energy and the device's own settables. It stays exactly as it was — the entity ids and their history are untouched.
+- **The regulation entry** is new and separate: operation mode, limits, buffers, thresholds, SOC protection and the measured diagnostics, on a device of its own called *Regulation*.
+- **Migrated automatically:** an existing battery is split into its device entry and a new regulation entry on the first start after the update. The device keeps its history; the controller entities get new ids, so dashboards and automations that named the old controller entities (`…_operation_mode`, `…_charge_buffer`, `…_controller_status`, and the other settings) need updating.
+- **A battery on its own:** a device without a regulation entry is simply readable and writable by hand. Add *Regulation* from the integration menu to steer it.
+
 ### v1.9.2 — Only a jump waits Start after
 
 **One change to the control.** It concerns a start from standstill in the smart modes.

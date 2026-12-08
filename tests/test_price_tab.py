@@ -47,7 +47,7 @@ def test_the_day_plan_cards_join_the_price_control_section_on_one_row():
         assert card(block, entity)["visibility"] == only_plan
     # No badges of the day plan left: the heading keeps the status and the mode.
     assert [b["entity"] for b in block["cards"][0]["badges"]] == [
-        "sensor.price_control_status", "select.zendure_solarflow_3000_mix_ac_operation_mode"]
+        "sensor.price_control_status", "select.zendure_regulation_operation_mode"]
 
 
 def test_each_decision_shows_its_own_cards():

@@ -9,6 +9,7 @@
           "external_meter": "Externí elektroměr přes IP — nejrychlejší (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM)",
           "ha_meter": "Externí elektroměr z Home Assistant (Shelly, DSMR, SMA, Huawei, …)",
           "price_control": "Řízení podle ceny — nabíjet, když je elektřina levná, vybíjet, když je drahá (Nord Pool, EPEX Spot, Zonneplan, …)",
+          "controller": "Regulation — steer a battery automatically (add after the battery itself)",
           "battery_cluster": "Bateriový cluster — až šest baterií, na libovolné fázi, jako jeden systém",
           "virtual_cluster": "Virtual cluster (simulated) — copies of a battery under a cluster, writing nothing real"
         }
@@ -62,6 +63,13 @@
         "data_description": {
           "price_contains": "Pro denní plán. Nord Pool (HACS) s DPH a bez dalších nákladů: spotová cena s DPH. Bez DPH: spotová cena. S celým tarifem v dalších nákladech: nákupní cena. EPEX Spot: senzor Market price: spotová cena; senzor Total price: nákupní cena. Zonneplan: nákupní cena.",
           "price_entity": "Cenová pásma: jakýkoli senzor s aktuální cenou. Denní plán: senzor se seznamem cen — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e nebo Frank Energie. Pevný tarif: není potřeba."
+        }
+      },
+      "controller": {
+        "title": "Regulation",
+        "description": "Steers a battery automatically: operation mode, limits, buffers and SOC protection. It reads the battery through the local REST API and writes nothing else. Add the battery first, then its regulation here.",
+        "data": {
+          "device_entry": "Battery"
         }
       },
       "ha_meter": {

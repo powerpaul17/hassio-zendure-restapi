@@ -9,6 +9,7 @@
           "external_meter": "Externe netmeter via IP — het snelst (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM)",
           "ha_meter": "Externe netmeter uit Home Assistant (Shelly, DSMR, SMA, Huawei, …)",
           "price_control": "Prijssturing — laden als stroom goedkoop is, ontladen als hij duur is (Nord Pool, EPEX Spot, Zonneplan, …)",
+          "controller": "Regulation — steer a battery automatically (add after the battery itself)",
           "battery_cluster": "Batterijcluster — tot zes batterijen, op elke fase, als één systeem",
           "virtual_cluster": "Virtueel cluster (gesimuleerd) — kopieën van een batterij onder een cluster, schrijft niets echt"
         }
@@ -62,6 +63,13 @@
         "data_description": {
           "price_contains": "Voor het dagplan. Nord Pool (HACS) met btw aan en zonder extra kosten: spotprijs incl. btw. Met btw uit: spotprijs. Met je hele tarief in de extra kosten: importprijs. EPEX Spot: sensor Market price: spotprijs; sensor Total price: importprijs. Zonneplan: importprijs.",
           "price_entity": "Prijsbanden: elke sensor met de huidige prijs. Dagplan: een sensor met een prijslijst — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e of Frank Energie. Vast tarief: geen nodig."
+        }
+      },
+      "controller": {
+        "title": "Regulation",
+        "description": "Steers a battery automatically: operation mode, limits, buffers and SOC protection. It reads the battery through the local REST API and writes nothing else. Add the battery first, then its regulation here.",
+        "data": {
+          "device_entry": "Battery"
         }
       },
       "ha_meter": {

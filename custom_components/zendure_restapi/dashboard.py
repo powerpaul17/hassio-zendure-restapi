@@ -50,6 +50,8 @@ NOTIFICATION_ID = "zendure_restapi_dashboard"
 
 # Entity id prefixes of the devices the template was built on.
 TEMPLATE_BATTERY = "zendure_solarflow_3000_mix_ac_"
+# The regulation device of a battery, split off since v1.10.0.
+TEMPLATE_CONTROLLER = "zendure_regulation_"
 TEMPLATE_P1 = "zendure_p1_meter_3_phase_"
 # The Price Control device; its main switch carries the bare device name.
 TEMPLATE_PRICE = "price_control_"
@@ -107,6 +109,7 @@ def build_config(
     *,
     known: set[str],
     battery: str,
+    controller: str | None = None,
     meter: str | None,
     external: bool,
     ceiling: int,
@@ -142,7 +145,9 @@ def build_config(
         # untouched by it, while the new switch id would be hit again.
         text = text.replace(f".{TEMPLATE_PRICE}", f".{price}")
         text = text.replace(f'"{TEMPLATE_PRICE_SWITCH}"', f'"switch.{price[:-1]}"')
+    controller = controller or battery
     text = text.replace(f".{TEMPLATE_BATTERY}", f".{battery}")
+    text = text.replace(f".{TEMPLATE_CONTROLLER}", f".{controller}")
     if meter:
         text = text.replace(f".{TEMPLATE_P1}", f".{meter}")
     elif external:
@@ -167,7 +172,7 @@ def build_config(
         if not meter and external
         else set()
     )
-    prefixes = [p for p in (battery, TEMPLATE_P1, meter, TEMPLATE_PRICE, price) if p]
+    prefixes = [p for p in (battery, controller, TEMPLATE_P1, meter, TEMPLATE_PRICE, price) if p]
     switches = {TEMPLATE_PRICE_SWITCH} | ({f"switch.{price[:-1]}"} if price else set())
 
     def ours(entity_id: str) -> bool:

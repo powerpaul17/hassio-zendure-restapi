@@ -37,6 +37,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import (
     INTEGRATION_VERSION,
     CONF_MODEL,
+    CONTROLLER_MODEL,
     DEVICE_TYPE_METER,
     DOMAIN,
     EXTERNAL_DEVICE_NAME,
@@ -51,7 +52,7 @@ from .p1meter import ExternalMeter
 from .registry import pack_model
 from .energy import EnergyAccumulator, WriteGate, split_signed
 from .coordinator import ZendureCoordinator
-from .entity import align_entity_ids, device_prefix, TranslatedName, ZendureEntity
+from .entity import align_entity_ids, controller_device_id, controller_device_name, device_prefix, TranslatedName, ZendureEntity
 from .properties import (
     AC_STATUS_MAP,
     DC_STATUS_MAP,
@@ -66,7 +67,7 @@ from .properties import (
 )
 
 from homeassistant.const import Platform
-from .const import CONF_DEVICE_TYPE, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
+from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
 from .cluster_entities import cluster_entities
 from .price_entities import price_entities
 _LOGGER = logging.getLogger(__name__)
@@ -388,7 +389,10 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create sensors for every reported key."""
+    """Create sensors for every reported key, or the controller's own."""
+    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER:
+        await _async_setup_controller(hass, entry, async_add_entities)
+        return
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_PRICE:
         async_add_entities(price_entities(Platform.SENSOR, hass, entry))
         return
@@ -435,15 +439,6 @@ async def async_setup_entry(
                 ZendurePackModelSensor(coordinator, PACK_MODEL_DESCRIPTION, device_id, model, index)
             )
 
-    runtime = hass.data[DOMAIN].get(f"{entry.entry_id}_runtime")
-    if runtime is not None:
-        entities.append(
-            ZendureControllerSensor(
-                coordinator, CONTROLLER_DESCRIPTION, device_id, model,
-                runtime["controller"],
-            )
-        )
-
     if "packInputPower" in data and "outputPackPower" in data:
         entities.append(
             ZendureBatteryPowerSensor(
@@ -452,12 +447,34 @@ async def async_setup_entry(
         )
 
     entities += _energy_sensors(coordinator, device_id, model)
-    entities += _efficiency_sensors(coordinator, device_id, model)
-    if runtime is not None:
-        entities += _measure_sensors(coordinator, device_id, model, runtime["controller"])
 
     _LOGGER.debug("Adding %d sensors (%d packs)", len(entities), coordinator.pack_count)
     align_entity_ids(hass, "sensor", entities, device_prefix(hass, device_id))
+    async_add_entities(entities)
+
+
+async def _async_setup_controller(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """The controller's own sensors: status, efficiency and measured diagnostics."""
+    device_id = entry.data[CONF_DEVICE_ENTRY]
+    coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
+    runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
+    controller = runtime["controller"]
+    serial = coordinator.device_id or device_id
+    ctrl_id = controller_device_id(serial)
+    ctrl_name = controller_device_name(serial)
+
+    entities: list[SensorEntity] = [
+        ZendureControllerSensor(
+            coordinator, CONTROLLER_DESCRIPTION, ctrl_id, CONTROLLER_MODEL,
+            controller, device_name=ctrl_name,
+        )
+    ]
+    entities += _efficiency_sensors(coordinator, ctrl_id, CONTROLLER_MODEL, device_name=ctrl_name)
+    entities += _measure_sensors(coordinator, ctrl_id, CONTROLLER_MODEL, controller, device_name=ctrl_name)
     async_add_entities(entities)
 
 
@@ -613,8 +630,9 @@ class ZendureControllerSensor(ZendureSensor):
         device_id: str,
         model: str,
         controller,
+        device_name: str | None = None,
     ) -> None:
-        super().__init__(coordinator, description, device_id, model)
+        super().__init__(coordinator, description, device_id, model, device_name=device_name)
         self._controller = controller
 
     @property
@@ -869,14 +887,14 @@ EFFICIENCY_SENSORS: tuple[ZendureEfficiencyDescription, ...] = (
 
 
 def _efficiency_sensors(
-    coordinator: ZendureCoordinator, device_id: str, model: str
+    coordinator: ZendureCoordinator, device_id: str, model: str, device_name: str | None = None
 ) -> list[SensorEntity]:
     """Efficiency needs both an AC field and pack data to compare."""
     data = coordinator.data or {}
     if coordinator.device_type == DEVICE_TYPE_METER or "pack1.power" not in data:
         return []
     return [
-        ZendureEfficiencySensor(coordinator, d, device_id, model)
+        ZendureEfficiencySensor(coordinator, d, device_id, model, device_name=device_name)
         for d in EFFICIENCY_SENSORS
         if d.ac_key in data
     ]
@@ -886,6 +904,16 @@ class ZendureEfficiencySensor(ZendureEntity, SensorEntity):
     """Conversion efficiency for one direction, in percent."""
 
     entity_description: ZendureEfficiencyDescription
+
+    def __init__(
+        self,
+        coordinator: ZendureCoordinator,
+        description: ZendureEfficiencyDescription,
+        device_id: str,
+        model: str,
+        device_name: str | None = None,
+    ) -> None:
+        super().__init__(coordinator, description, device_id, model, device_name=device_name)
 
     @property
     def available(self) -> bool:
@@ -1151,13 +1179,13 @@ MEASURE_SENSORS: tuple[ZendureMeasureDescription, ...] = (
 
 
 def _measure_sensors(
-    coordinator: ZendureCoordinator, device_id: str, model: str, controller
+    coordinator: ZendureCoordinator, device_id: str, model: str, controller, device_name: str | None = None
 ) -> list[SensorEntity]:
     """Measured diagnostics need pack data, like the efficiency sensors."""
     data = coordinator.data or {}
     if coordinator.device_type == DEVICE_TYPE_METER or "pack1.power" not in data:
         return []
-    return [ZendureMeasureSensor(coordinator, d, device_id, model, controller) for d in MEASURE_SENSORS]
+    return [ZendureMeasureSensor(coordinator, d, device_id, model, controller, device_name=device_name) for d in MEASURE_SENSORS]
 
 
 class ZendureMeasureSensor(ZendureEntity, SensorEntity):
@@ -1171,8 +1199,8 @@ class ZendureMeasureSensor(ZendureEntity, SensorEntity):
         "charge_share_by_hour", "discharge_share_by_hour",
     })
 
-    def __init__(self, coordinator, description, device_id, model, controller) -> None:
-        super().__init__(coordinator, description, device_id, model)
+    def __init__(self, coordinator, description, device_id, model, controller, device_name: str | None = None) -> None:
+        super().__init__(coordinator, description, device_id, model, device_name=device_name)
         self._controller = controller
 
     @property

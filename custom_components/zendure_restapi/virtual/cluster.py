@@ -422,7 +422,9 @@ class VirtualCluster:
         self.meter = VirtualMeter(self.source, lambda: [c.device for c in self.clones], self.load_factor)
         self.meter.entry_id = self.entry.entry_id
 
-        own = dict(source_entry.options) if source_entry is not None else {}
+        # The controller settings live on the regulation entry since v1.10.0.
+        controller_entry = self.hass.config_entries.async_get_entry(str(runtime.get("controller_entry") or ""))
+        own = dict(controller_entry.options) if controller_entry is not None else {}
         own.update({
             OPT_OPERATION_MODE: MODE_STANDBY,
             OPT_PRICE_CONTROL: False,

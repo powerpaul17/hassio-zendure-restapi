@@ -13,10 +13,25 @@ from homeassistant.util import slugify
 from homeassistant.helpers.entity import Entity, EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER, PACK_PREFIX
+from .const import CONTROLLER_DEVICE_NAME, CONTROLLER_DEVICE_SUFFIX, DOMAIN, MANUFACTURER, PACK_PREFIX
 from .coordinator import ZendureCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def controller_device_id(serial: str) -> str:
+    """The device id of a battery's controller: ``<serial>_controller``.
+
+    The device itself keeps the serial; the controller hangs off a device of
+    its own, so its entities get this id and a new unique id — their history is
+    not kept, only the device's is.
+    """
+    return f"{serial}{CONTROLLER_DEVICE_SUFFIX}"
+
+
+def controller_device_name(serial: str) -> str:
+    """The HA device name of a battery's controller: ``Regulation <serial>``."""
+    return f"{CONTROLLER_DEVICE_NAME} {serial}"
 
 
 def name_key(key: str) -> str:
@@ -86,6 +101,7 @@ class ZendureEntity(TranslatedName, CoordinatorEntity[ZendureCoordinator]):
         device_id: str,
         model: str,
         data_key: str | None = None,
+        device_name: str | None = None,
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
@@ -101,7 +117,7 @@ class ZendureEntity(TranslatedName, CoordinatorEntity[ZendureCoordinator]):
             identifiers={(DOMAIN, device_id)},
             manufacturer=MANUFACTURER,
             model=model,
-            name=f"Zendure {model}",
+            name=device_name or f"Zendure {model}",
             serial_number=serial,
             sw_version=coordinator.firmware,
             configuration_url=coordinator.api.base_url,
@@ -138,12 +154,16 @@ ALIGN_KEYS = (
 
 
 def device_prefix(hass: HomeAssistant, device_id: str) -> str | None:
-    """The entity id prefix of a battery, read off its controller status."""
-    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{device_id}_controller_status")
+    """The entity id prefix of a device, read off its State of charge sensor.
+
+    The controller status moved to the controller's own device in v1.10.0, so
+    the device's prefix now comes from a device entity instead.
+    """
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{device_id}_electricLevel")
     if entity_id is None:
         return None
     object_id = entity_id.split(".", 1)[1]
-    return object_id[: -len("controller_status")] if object_id.endswith("controller_status") else None
+    return object_id[: -len("state_of_charge")] if object_id.endswith("state_of_charge") else None
 
 
 def align_entity_ids(hass: HomeAssistant, domain: str, entities: list[Any], prefix: str | None) -> None:

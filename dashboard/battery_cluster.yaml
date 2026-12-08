@@ -1,5 +1,5 @@
 # ============================================================
-# BATTERY CLUSTER DASHBOARD - v1.9.2
+# BATTERY CLUSTER DASHBOARD - v1.10.0
 # ============================================================
 #
 # The dashboard "Cluster" as the integration builds it for a
@@ -50,14 +50,6 @@ views:
         visibility:
         - condition: state
           entity: binary_sensor.zendure_solarflow_3000_mix_ac_error
-          state: 'on'
-      - type: entity
-        entity: binary_sensor.zendure_solarflow_3000_mix_ac_second_controller
-        name: 'Zendure SolarFlow 3000 Mix AC+: Second controller'
-        color: red
-        visibility:
-        - condition: state
-          entity: binary_sensor.zendure_solarflow_3000_mix_ac_second_controller
           state: 'on'
     - type: tile
       entity: sensor.battery_cluster_state_of_charge
@@ -1627,72 +1619,6 @@ views:
       name:
         type: entity
       icon: mdi:alert-circle-outline
-    - type: tile
-      entity: sensor.zendure_solarflow_3000_mix_ac_controller_status
-      name: Integration
-      icon: mdi:tag-outline
-      state_content: integration_version
-  - type: grid
-    column_span: 2
-    cards:
-    - type: heading
-      heading: Operation mode
-      heading_style: title
-      icon: mdi:state-machine
-      badges:
-      - type: entity
-        entity: select.zendure_solarflow_3000_mix_ac_operation_mode
-      - type: entity
-        entity: sensor.zendure_solarflow_3000_mix_ac_controller_status
-      - type: entity
-        entity: binary_sensor.zendure_solarflow_3000_mix_ac_second_controller
-    - type: markdown
-      content: |
-        {% set c = 'sensor.zendure_solarflow_3000_mix_ac_controller_status' %}
-        **Status** {{ states(c) }} - {{ state_attr(c, 'reason') }}
-
-        **Direction** {{ state_attr(c, 'direction') }} | **Target** {{ state_attr(c, 'target_power') }} W
-
-        **Grid** {{ state_attr(c, 'meter_power') }} W | **Battery** {{ state_attr(c, 'battery_power') }} W
-
-        **Meter** {{ state_attr(c, 'meter_active') }} | **Foreign writes** {{ state_attr(c, 'foreign_writes') }} | **Trim writes** {{ state_attr(c, 'trim_writes') }}
-      grid_options:
-        rows: auto
-        columns: full
-    - type: tile
-      entity: select.zendure_solarflow_3000_mix_ac_operation_mode
-      name:
-        type: entity
-      icon: mdi:state-machine
-      features_position: bottom
-      features:
-      - type: select-options
-      grid_options:
-        columns: 12
-        rows: 2
-    - type: tile
-      entity: sensor.zendure_solarflow_3000_mix_ac_controller_status
-      name:
-        type: entity
-      icon: mdi:cog-sync-outline
-    - type: tile
-      entity: switch.zendure_solarflow_3000_mix_ac_trace_recording
-      name:
-        type: entity
-      vertical: false
-      features_position: bottom
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_trim_strength
-      name:
-        type: entity
-      vertical: false
-      features_position: bottom
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_direction_change_delay
-      name:
-        type: entity
-      vertical: false
-      features_position: bottom
   - type: grid
     column_span: 2
     cards:
@@ -1784,44 +1710,6 @@ views:
       grid_options:
         columns: 6
         rows: auto
-    - type: gauge
-      entity: sensor.zendure_solarflow_3000_mix_ac_charge_efficiency
-      name:
-        type: entity
-      min: 0
-      max: 100
-      needle: true
-      severity:
-        green: 85
-        yellow: 60
-        red: 0
-      unit: '%'
-      visibility:
-      - condition: numeric_state
-        entity: sensor.zendure_solarflow_3000_mix_ac_charge_efficiency
-        above: 0
-      grid_options:
-        columns: 6
-        rows: auto
-    - type: gauge
-      entity: sensor.zendure_solarflow_3000_mix_ac_discharge_efficiency
-      name:
-        type: entity
-      min: 0
-      max: 100
-      needle: true
-      severity:
-        green: 85
-        yellow: 60
-        red: 0
-      unit: '%'
-      visibility:
-      - condition: numeric_state
-        entity: sensor.zendure_solarflow_3000_mix_ac_discharge_efficiency
-        above: 0
-      grid_options:
-        columns: 6
-        rows: auto
   - type: grid
     column_span: 2
     cards:
@@ -1834,28 +1722,6 @@ views:
       name:
         type: entity
       icon: mdi:swap-vertical-bold
-      features_position: bottom
-      features:
-      - type: select-options
-      grid_options:
-        columns: 12
-        rows: 2
-    - type: tile
-      entity: select.zendure_solarflow_3000_mix_ac_meter_source
-      name:
-        type: entity
-      icon: mdi:meter-electric-outline
-      features_position: bottom
-      features:
-      - type: select-options
-      grid_options:
-        columns: 12
-        rows: 2
-    - type: tile
-      entity: select.zendure_solarflow_3000_mix_ac_soc_protection
-      name:
-        type: entity
-      icon: mdi:battery-lock
       features_position: bottom
       features:
       - type: select-options
@@ -1894,145 +1760,6 @@ views:
       name:
         type: entity
       icon: mdi:battery-arrow-down
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_manual_power
-      name:
-        type: entity
-      icon: mdi:hand-back-right-outline
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-      grid_options:
-        columns: 12
-        rows: 2
-  - type: grid
-    column_span: 2
-    cards:
-    - type: heading
-      heading: Controller settings
-      heading_style: title
-      icon: mdi:tune
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_max_charge_power
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_max_discharge_power
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_min_charge_power
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_min_discharge_power
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_charge_buffer
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_discharge_buffer
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_start_charging_at_export
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_start_discharging_at_import
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_stop_charging_below
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_stop_discharging_below
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_stop_after
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_start_after
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_raise_after
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_mode_threshold
-      name:
-        type: entity
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-    - type: tile
-      entity: number.zendure_solarflow_3000_mix_ac_trim_threshold
-      name:
-        type: entity
       features_position: bottom
       features:
       - type: numeric-input
@@ -2105,14 +1832,6 @@ views:
         type: entity
     - type: tile
       entity: sensor.zendure_p1_meter_3_phase_energy_exported
-      name:
-        type: entity
-    - type: tile
-      entity: sensor.zendure_solarflow_3000_mix_ac_charge_efficiency
-      name:
-        type: entity
-    - type: tile
-      entity: sensor.zendure_solarflow_3000_mix_ac_discharge_efficiency
       name:
         type: entity
     - type: tile
@@ -2457,17 +2176,6 @@ views:
         entity: sensor.external_p1_meter_status
       - type: entity
         entity: sensor.external_p1_meter_power
-    - type: tile
-      entity: select.zendure_solarflow_3000_mix_ac_external_meter
-      name:
-        type: entity
-      icon: mdi:meter-electric
-      features_position: bottom
-      features:
-      - type: select-options
-      grid_options:
-        columns: 12
-        rows: 2
     - type: tile
       entity: sensor.external_p1_meter_power
       name:

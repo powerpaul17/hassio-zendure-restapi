@@ -111,11 +111,11 @@ from .const import (
     POWER_CEILING,
 )
 from .coordinator import ZendureCoordinator
-from .entity import ZendureEntity
+from .entity import controller_device_id, controller_device_name, ZendureEntity
 from .settings import ZendureSettings
 
 from homeassistant.const import Platform
-from .const import CONF_DEVICE_TYPE, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
+from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONTROLLER_MODEL, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
 from .cluster_entities import cluster_entities
 from .price_entities import price_entities
 _LOGGER = logging.getLogger(__name__)
@@ -240,7 +240,10 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create number entities for every reported writable key."""
+    """Create number entities for every reported writable key, or the controller's."""
+    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER:
+        await _async_setup_controller(hass, entry, async_add_entities)
+        return
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_PRICE:
         async_add_entities(price_entities(Platform.NUMBER, hass, entry))
         return
@@ -265,13 +268,26 @@ async def async_setup_entry(
         if description.key in data
     ]
 
-    runtime = hass.data[DOMAIN].get(f"{entry.entry_id}_runtime")
-    if runtime is not None:
-        entities += [
-            ZendureSettingNumber(coordinator, d, device_id, model, runtime["settings"], key)
-            for d, key in SETTING_NUMBERS
-        ]
+    async_add_entities(entities)
 
+
+async def _async_setup_controller(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """The controller's tuning numbers: buffers, thresholds and limits."""
+    device_id = entry.data[CONF_DEVICE_ENTRY]
+    coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
+    runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
+    serial = coordinator.device_id or device_id
+    ctrl_id = controller_device_id(serial)
+    ctrl_name = controller_device_name(serial)
+
+    entities = [
+        ZendureSettingNumber(coordinator, d, ctrl_id, CONTROLLER_MODEL, runtime["settings"], key, device_name=ctrl_name)
+        for d, key in SETTING_NUMBERS
+    ]
     async_add_entities(entities)
 
 
@@ -622,8 +638,9 @@ class ZendureSettingNumber(ZendureEntity, NumberEntity):
         model: str,
         settings: ZendureSettings,
         option_key: str,
+        device_name: str | None = None,
     ) -> None:
-        super().__init__(coordinator, description, device_id, model)
+        super().__init__(coordinator, description, device_id, model, device_name=device_name)
         self._settings = settings
         self._option_key = option_key
 

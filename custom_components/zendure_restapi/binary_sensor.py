@@ -12,9 +12,9 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_MODEL, DOMAIN, PACK_PREFIX
+from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONF_MODEL, CONTROLLER_MODEL, DEVICE_TYPE_CONTROLLER, DOMAIN, PACK_PREFIX
 from .coordinator import ZendureCoordinator
-from .entity import align_entity_ids, device_prefix, ZendureEntity
+from .entity import align_entity_ids, controller_device_id, controller_device_name, device_prefix, ZendureEntity
 
 DEVICE_BINARY_SENSORS: tuple[BinarySensorEntityDescription, ...] = (
     BinarySensorEntityDescription(
@@ -103,7 +103,10 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create binary sensors for every reported key."""
+    """Create binary sensors for every reported key, or the controller's own."""
+    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER:
+        await _async_setup_controller(hass, entry, async_add_entities)
+        return
     coordinator: ZendureCoordinator = hass.data[DOMAIN][entry.entry_id]
     device_id = coordinator.device_id or entry.unique_id or entry.entry_id
     model = entry.data.get(CONF_MODEL) or "SolarFlow"
@@ -126,16 +129,29 @@ async def async_setup_entry(
             entity.override_identity(index)
             entities.append(entity)
 
-    runtime = hass.data[DOMAIN].get(f"{entry.entry_id}_runtime")
-    if runtime is not None:
-        entities.append(
-            ZendureSecondControllerSensor(
-                coordinator, SECOND_CONTROLLER_DESCRIPTION, device_id, model,
-                runtime["controller"],
-            )
-        )
-
     align_entity_ids(hass, "binary_sensor", entities, device_prefix(hass, device_id))
+    async_add_entities(entities)
+
+
+async def _async_setup_controller(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """The controller's binary sensors: a second controller alongside it."""
+    device_id = entry.data[CONF_DEVICE_ENTRY]
+    coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
+    runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
+    serial = coordinator.device_id or device_id
+    ctrl_id = controller_device_id(serial)
+    ctrl_name = controller_device_name(serial)
+
+    entities: list[BinarySensorEntity] = [
+        ZendureSecondControllerSensor(
+            coordinator, SECOND_CONTROLLER_DESCRIPTION, ctrl_id, CONTROLLER_MODEL,
+            runtime["controller"], device_name=ctrl_name,
+        )
+    ]
     async_add_entities(entities)
 
 
@@ -154,8 +170,8 @@ class ZendureSecondControllerSensor(ZendureEntity, BinarySensorEntity):
 
     entity_description: BinarySensorEntityDescription
 
-    def __init__(self, coordinator, description, device_id, model, controller) -> None:
-        super().__init__(coordinator, description, device_id, model)
+    def __init__(self, coordinator, description, device_id, model, controller, device_name: str | None = None) -> None:
+        super().__init__(coordinator, description, device_id, model, device_name=device_name)
         self._controller = controller
 
     @property

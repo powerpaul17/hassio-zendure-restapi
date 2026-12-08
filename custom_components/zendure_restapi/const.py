@@ -1,7 +1,7 @@
 """Constants for the Zendure RestAPI integration."""
 
 DOMAIN = "zendure_restapi"
-INTEGRATION_VERSION = "1.9.2"
+INTEGRATION_VERSION = "1.10.0"
 MANUFACTURER = "Zendure"
 
 # ── Config entry keys ────────────────────────────────────────────────────
@@ -58,6 +58,16 @@ POWER_CEILING = 5000            # W
 # battery reports a properties envelope with sn, product and packData.
 DEVICE_TYPE_BATTERY = "battery"
 DEVICE_TYPE_METER = "meter"
+# The regulation of one battery, split from the device that mirrors the local
+# API (v1.10.0). Its own entry, holding the controller settings, pointing at
+# the device entry it steers.
+DEVICE_TYPE_CONTROLLER = "controller"
+CONF_DEVICE_ENTRY = "device_entry"
+# The device id (and unique-id prefix) of the controller's own HA device. The
+# device itself keeps the serial; the controller hangs off "<serial>_controller".
+CONTROLLER_DEVICE_SUFFIX = "_controller"
+CONTROLLER_DEVICE_NAME = "Regulation"
+CONTROLLER_MODEL = "Regulation"
 # An external P1 reader as its own config entry, since v1.5.2. Before that it
 # was configured in the battery entry's options, and those are migrated.
 DEVICE_TYPE_EXTERNAL = "external_meter"
@@ -281,6 +291,20 @@ OPT_SOLAR_ENERGY = "solar_energy_entity"
 # A 3000 Mix AC has PV inputs that may never see a panel.
 OWN_PV_MIN_KWH = 0.5
 
+# Options that belong to the device entry after the device/controller split
+# (v1.10.0). Every other option key moves to the controller entry, so this is
+# the short list of what stays: the poll interval, the dashboard, and the
+# dashboard's solar entities.
+DEVICE_OPTION_KEYS = frozenset({
+    CONF_SCAN_INTERVAL,
+    OPT_CREATE_DASHBOARD,
+    OPT_DASHBOARD_OFFERED,
+    OPT_DASHBOARD_URL,
+    OPT_REBUILD_DASHBOARD,
+    OPT_SOLAR_POWER,
+    OPT_SOLAR_ENERGY,
+})
+
 # ── Price control (v1.6.0) ───────────────────────────────────────────────
 # The Operation mode of one battery set from the electricity price: an entry
 # and a device of its own, added like an external meter. Off until switched
@@ -352,6 +376,55 @@ SIGNAL_PRICE_CHANGED = f"{DOMAIN}_price_changed_{{}}"
 RETIRED_BATTERY_ENTITIES: tuple[tuple[str, str], ...] = (
     ("sensor", "grid_power_in_control"),
     ("switch", "soc_protection"),
+)
+# The controller entities that moved from the device to their own device in
+# the device/controller split (v1.10.0). They keep the same names but now hang
+# off the "Regulation <battery>" device with new unique ids; the old entries
+# are removed when the device entry is set up.
+RETIRED_CONTROLLER_ENTITIES: tuple[tuple[str, str], ...] = (
+    ("sensor", "controller_status"),
+    ("sensor", "charge_efficiency"),
+    ("sensor", "discharge_efficiency"),
+    ("sensor", "measured_charge_efficiency"),
+    ("sensor", "measured_discharge_efficiency"),
+    ("sensor", "round_trip_ac"),
+    ("sensor", "round_trip_dc"),
+    ("sensor", "usable_capacity"),
+    ("sensor", "full_cycles"),
+    ("sensor", "standby_draw"),
+    ("sensor", "response_time"),
+    ("sensor", "lost_writes"),
+    ("sensor", "skipped_peaks"),
+    ("sensor", "followed_peaks"),
+    ("sensor", "relay_switches"),
+    ("sensor", "grid_tracking_error"),
+    ("sensor", "house_load_profile"),
+    ("sensor", "usage_profile"),
+    ("number", "manual_power"),
+    ("number", "max_charge_power"),
+    ("number", "max_discharge_power"),
+    ("number", "start_discharge_at"),
+    ("number", "start_charge_at"),
+    ("number", "stop_charge_below"),
+    ("number", "stop_discharge_below"),
+    ("number", "stop_after"),
+    ("number", "start_after"),
+    ("number", "raise_after"),
+    ("number", "direction_change_delay"),
+    ("number", "min_charge_power"),
+    ("number", "min_discharge_power"),
+    ("number", "charge_buffer"),
+    ("number", "discharge_buffer"),
+    ("number", "trim_factor"),
+    ("number", "mode_threshold"),
+    ("number", "trim_threshold"),
+    ("select", "operation_mode"),
+    ("select", "meter_source"),
+    ("select", "soc_protection"),
+    ("select", "external_meter"),
+    ("switch", "take_part"),
+    ("switch", "trace_recording"),
+    ("binary_sensor", "second_controller"),
 )
 # "Telegram age" of an external meter wrote a row with every telegram, a figure
 # the timestamp of each power reading already holds (v1.6.7). Still in the

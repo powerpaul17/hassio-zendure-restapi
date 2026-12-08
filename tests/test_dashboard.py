@@ -10,7 +10,7 @@ from custom_components.zendure_restapi import dashboard as D
 from custom_components.zendure_restapi.const import INTEGRATION_VERSION
 from custom_components.zendure_restapi.sensor import ZendureControllerSensor
 
-CONTROLLER = f"sensor.{D.TEMPLATE_BATTERY}controller_status"
+CONTROLLER = f"sensor.{D.TEMPLATE_CONTROLLER}controller_status"
 
 
 def first_section():

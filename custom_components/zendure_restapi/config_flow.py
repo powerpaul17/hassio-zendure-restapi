@@ -21,6 +21,7 @@ import aiohttp
 from .api import ZendureApiError, ZendureLocalApi
 from .const import (
     CONF_BATTERY_ENTRY,
+    CONF_DEVICE_ENTRY,
     CONF_DEVICE_NAME,
     CONF_DEVICE_TYPE,
     CONF_EXPORT_ENTITY,
@@ -42,6 +43,7 @@ from .const import (
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DEVICE_TYPE_BATTERY,
+    DEVICE_TYPE_CONTROLLER,
     DEVICE_TYPE_EXTERNAL,
     DEVICE_TYPE_METER,
     DEVICE_TYPE_PRICE,
@@ -278,7 +280,7 @@ async def _probe(hass, host: str, port: int) -> ProbeResult:
 class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle setup of a single Zendure device."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         self._host: str | None = None
@@ -319,6 +321,8 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Choose what to add: a Zendure device, an external meter, price control
         or, once there is no cluster yet, the battery cluster."""
         options = ["zendure", "external_meter", "ha_meter", "price_control"]
+        if self._controller_targets():
+            options.append("controller")
         if not any(
             e.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER
             for e in self._async_current_entries(include_ignore=False)
@@ -364,10 +368,13 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         labels = {battery_label(e): e for e in batteries}
         if user_input is not None and user_input.get(CONF_SOURCE_BATTERY) in labels:
             source = labels[user_input[CONF_SOURCE_BATTERY]]
+            # The controller settings live on the regulation entry since v1.10.0.
+            controller = self._controller_for(source.entry_id)
+            source_options = controller.options if controller is not None else source.options
             copied = {
-                key: source.options[key]
+                key: source_options[key]
                 for key in (OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER, OPT_START_CHARGE_AT, OPT_START_DISCHARGE_AT)
-                if key in source.options
+                if key in source_options
             }
             return self.async_create_entry(
                 title=VIRTUAL_DEVICE_NAME,
@@ -429,13 +436,16 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "too_many_batteries"
             else:
                 first = chosen[0][0]
+                # The controller settings live on the regulation entry since v1.10.0.
+                controller = self._controller_for(first.entry_id)
+                source_options = controller.options if controller is not None else first.options
                 copied = {
-                    key: first.options[key]
+                    key: source_options[key]
                     for key in (
                         OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER, OPT_START_CHARGE_AT,
                         OPT_START_DISCHARGE_AT, OPT_METER_SOURCE, OPT_EXTERNAL_METER,
                     )
-                    if key in first.options
+                    if key in source_options
                 }
                 return self.async_create_entry(
                     title=CLUSTER_DEVICE_NAME,
@@ -482,6 +492,67 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if e.data.get(CONF_DEVICE_TYPE) in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL)
         ]
         return [*self._batteries(), *clusters]
+
+    def _controller_for(self, battery_id: str) -> config_entries.ConfigEntry | None:
+        """The regulation entry of a battery, if there is one."""
+        if self.hass is None:
+            return None
+        return next(
+            (e for e in self._async_current_entries(include_ignore=False)
+             if e.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER
+             and e.data.get(CONF_DEVICE_ENTRY) == battery_id),
+            None,
+        )
+
+    def _controller_targets(self) -> list[config_entries.ConfigEntry]:
+        """The batteries that do not yet have a regulation entry."""
+        if self.hass is None:
+            return []
+        taken = {
+            e.data.get(CONF_DEVICE_ENTRY)
+            for e in self._async_current_entries(include_ignore=False)
+            if e.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER
+        }
+        return [e for e in self._batteries() if e.entry_id not in taken]
+
+    async def async_step_controller(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The regulation of one battery: which battery it steers.
+
+        A battery is readable and writable on its own; this entry adds the
+        controller that steers it. Its settings are entities on the controller's
+        own device, and start from their defaults.
+        """
+        batteries = self._controller_targets()
+        if not batteries:
+            return self.async_abort(reason="no_battery")
+        if user_input is not None:
+            battery_id = user_input[CONF_DEVICE_ENTRY]
+            await self.async_set_unique_id(f"controller_{battery_id}")
+            self._abort_if_unique_id_configured()
+            battery = next(e for e in batteries if e.entry_id == battery_id)
+            return self.async_create_entry(
+                title=f"Regulation ({battery.title})",
+                data={
+                    CONF_DEVICE_TYPE: DEVICE_TYPE_CONTROLLER,
+                    CONF_DEVICE_ENTRY: battery_id,
+                },
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_DEVICE_ENTRY, default=batteries[0].entry_id): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[
+                            selector.SelectOptionDict(value=e.entry_id, label=battery_label(e))
+                            for e in batteries
+                        ],
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(step_id="controller", data_schema=schema)
 
     async def async_step_price_control(
         self, user_input: dict[str, Any] | None = None
@@ -783,6 +854,8 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         No probe: the address was already in use, and a reader that happens to
         be off at this moment should still keep its configuration.
         """
+        if import_data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER:
+            return await self._async_import_controller(import_data)
         kind = import_data[CONF_EXTERNAL_TYPE]
         host = import_data[CONF_HOST]
         if kind not in ADAPTERS:
@@ -792,6 +865,26 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         return self._external_entry(
             kind, host, int(import_data.get(CONF_EXTERNAL_INTERVAL, DEFAULT_EXTERNAL_INTERVAL))
+        )
+
+    async def _async_import_controller(self, import_data: dict[str, Any]) -> ConfigFlowResult:
+        """A regulation entry created when a battery entry was split (v1.10.0).
+
+        The controller settings move here from the battery entry's options; an
+        entry without them (a fresh controller) falls back to its defaults.
+        """
+        device_id = import_data[CONF_DEVICE_ENTRY]
+        await self.async_set_unique_id(f"controller_{device_id}")
+        self._abort_if_unique_id_configured()
+        device = self.hass.config_entries.async_get_entry(device_id) if self.hass else None
+        title = f"Regulation ({device.title})" if device is not None else "Regulation"
+        return self.async_create_entry(
+            title=title,
+            data={
+                CONF_DEVICE_TYPE: DEVICE_TYPE_CONTROLLER,
+                CONF_DEVICE_ENTRY: device_id,
+            },
+            options=import_data.get("options") or {},
         )
 
     async def _async_step_homewizard(
@@ -913,8 +1006,8 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry: config_entries.ConfigEntry) -> bool:
-        """Every entry; a Virtual cluster only to rebuild its dashboard (v1.7.3)."""
-        return True
+        """Every entry but a controller, whose settings are entities (v1.10.0)."""
+        return config_entry.data.get(CONF_DEVICE_TYPE) != DEVICE_TYPE_CONTROLLER
 
     @staticmethod
     def async_get_options_flow(

@@ -81,6 +81,8 @@ from .const import (
     INTEGRATION_VERSION,
     CONF_MODEL,
     CONF_BATTERY_ENTRY,
+    CONF_DEVICE_ENTRY,
+    DEVICE_TYPE_CONTROLLER,
     DEVICE_TYPE_PRICE,
     PRICE_DASHBOARD_NOTED,
     OPT_CREATE_DASHBOARD,
@@ -96,8 +98,10 @@ from .const import (
     CONF_EXPORT_ENTITY,
     CONF_SOURCE_ENTITY,
     RETIRED_BATTERY_ENTITIES,
+    RETIRED_CONTROLLER_ENTITIES,
     RETIRED_EXTERNAL_ENTITIES,
     RETIRED_PRICE_ENTITIES,
+    DEVICE_OPTION_KEYS,
     CONF_INVERT,
     CONF_METER_PLAN,
     CONF_SOURCE_DEVICE,
@@ -165,6 +169,40 @@ VIRTUAL_PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER, Platform.
 RUNTIME_SUFFIX = "_runtime"
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Split a battery entry into a device entry and a regulation entry.
+
+    v1.10.0: the controller becomes an entry of its own. This entry stays as the
+    device entry (host, serial, scan interval, dashboard); a controller entry is
+    created carrying the controller settings that were in this entry's options.
+    The device entities keep their ids, so their history is not touched.
+    """
+    if entry.version > 1:
+        return False
+    if entry.data.get(CONF_DEVICE_TYPE, DEVICE_TYPE_BATTERY) != DEVICE_TYPE_BATTERY:
+        # Meters, external meters and the other entry kinds are unaffected.
+        hass.config_entries.async_update_entry(entry, version=2)
+        return False
+
+    device_options = {k: v for k, v in entry.options.items() if k in DEVICE_OPTION_KEYS}
+    controller_options = {k: v for k, v in entry.options.items() if k not in DEVICE_OPTION_KEYS}
+    hass.config_entries.async_update_entry(entry, options=device_options, version=2)
+
+    _LOGGER.info("Splitting %s into a device entry and a regulation entry", entry.title)
+    hass.async_create_task(
+        hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": SOURCE_IMPORT},
+            data={
+                CONF_DEVICE_TYPE: DEVICE_TYPE_CONTROLLER,
+                CONF_DEVICE_ENTRY: entry.entry_id,
+                "options": controller_options,
+            },
+        )
+    )
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up one Zendure device, or an external meter, from a config entry."""
     _LOGGER.debug("Setting up Zendure RestAPI v%s", INTEGRATION_VERSION)
@@ -177,6 +215,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return await _async_setup_cluster(hass, entry)
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL:
         return await _async_setup_virtual(hass, entry)
+    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER:
+        return await _async_setup_controller(hass, entry)
 
     host = entry.data[CONF_HOST]
     port = entry.data.get(CONF_PORT, DEFAULT_PORT)
@@ -208,34 +248,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         _LOGGER.info("%s reports as a meter; its entry is now a meter entry", entry.title)
 
-    # Only a battery gets a controller; a meter has nothing to control.
+    # The controller lives in its own entry since v1.10.0; a meter has none.
+    # The device entry only clears the settings the controller took over, and
+    # removes the controller entities that used to hang off it.
     if coordinator.device_type != DEVICE_TYPE_METER:
         _migrate_external_options(hass, entry)
-        settings = ZendureSettings(hass, entry)
-        # The controller reads through a view: its own settings, or the
-        # cluster's while the battery takes part (v1.7.0).
-        view = SettingsView(settings)
-        controller = ZendureController(LocalBatteryPort(coordinator), view)
-        store[f"{entry.entry_id}{RUNTIME_SUFFIX}"] = {
-            "settings": settings,
-            "view": view,
-            "controller": controller,
-            # Whether its Take part switch is made: it belongs to the cluster.
-            "take_part": is_member(hass, entry.entry_id),
-        }
-
-        await controller.async_load_measure()
-        _remove_retired(
-            hass, coordinator.device_id or entry.unique_id or entry.entry_id, RETIRED_BATTERY_ENTITIES
-        )
-
-        @callback
-        def _on_update() -> None:
-            # Measured before the loop acts, on the same poll (v1.6.3).
-            controller.observe()
-            hass.async_create_task(controller.async_run())
-
-        entry.async_on_unload(coordinator.async_add_listener(_on_update))
+        prefix = coordinator.device_id or entry.unique_id or entry.entry_id
+        _remove_retired(hass, prefix, RETIRED_BATTERY_ENTITIES)
+        _remove_retired(hass, prefix, RETIRED_CONTROLLER_ENTITIES)
 
     _link_cluster(hass)
     _link_meters(hass)
@@ -263,6 +283,49 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await _async_dashboard_titles(hass)
 
         entry.async_on_unload(async_at_started(hass, _retitle))
+    return True
+
+
+async def _async_setup_controller(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """The regulation of one battery: its own device and entities (v1.10.0).
+
+    The controller reads the battery through the port of the device's
+    coordinator; its settings are this entry's options. The runtime is keyed by
+    the device entry, so the cluster, the meters and the dashboard keep finding
+    the battery's controller the way they always have.
+    """
+    device_id = entry.data[CONF_DEVICE_ENTRY]
+    store = hass.data.setdefault(DOMAIN, {})
+    coordinator = store.get(device_id)
+    if not isinstance(coordinator, ZendureCoordinator):
+        # Set up after its device; Home Assistant retries until it is there.
+        raise ConfigEntryNotReady("the battery this regulation steers is not set up yet")
+
+    settings = ZendureSettings(hass, entry)
+    view = SettingsView(settings)
+    controller = ZendureController(LocalBatteryPort(coordinator), view)
+    store[f"{device_id}{RUNTIME_SUFFIX}"] = {
+        "settings": settings,
+        "view": view,
+        "controller": controller,
+        # Whether its Take part switch is made: it belongs to the cluster.
+        "take_part": is_member(hass, device_id),
+        "controller_entry": entry.entry_id,
+    }
+
+    await controller.async_load_measure()
+
+    @callback
+    def _on_update() -> None:
+        # Measured before the loop acts, on the same poll (v1.6.3).
+        controller.observe()
+        hass.async_create_task(controller.async_run())
+
+    entry.async_on_unload(coordinator.async_add_listener(_on_update))
+
+    _link_cluster(hass)
+    _link_meters(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
@@ -364,6 +427,14 @@ def is_member(hass: HomeAssistant, battery_id: str) -> bool:
     return entry is not None and battery_id in _member_ids(entry)
 
 
+def controller_entry_for(hass: HomeAssistant, device_id: str) -> ConfigEntry | None:
+    """The regulation entry steering a device entry, if there is one."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER and entry.data.get(CONF_DEVICE_ENTRY) == device_id:
+            return entry
+    return None
+
+
 async def _async_setup_cluster(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """The battery cluster: its own device, steering its batteries."""
     store = hass.data.setdefault(DOMAIN, {})
@@ -393,12 +464,13 @@ async def _async_setup_cluster(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     known = {sid: dict(sub.data) for sid, sub in entry.subentries.items()}
 
     # A battery parks in standby when it joins: should the cluster go,
-    # it stands still until its owner chooses again.
+    # it stands still until its owner chooses again. The mode lives on the
+    # regulation entry since v1.10.0.
     for battery_id in _member_ids(entry):
-        battery = hass.config_entries.async_get_entry(battery_id)
-        if battery is not None and battery.options.get(OPT_OPERATION_MODE, MODE_STANDBY) != MODE_STANDBY:
+        controller = controller_entry_for(hass, battery_id)
+        if controller is not None and controller.options.get(OPT_OPERATION_MODE, MODE_STANDBY) != MODE_STANDBY:
             hass.config_entries.async_update_entry(
-                battery, options={**battery.options, OPT_OPERATION_MODE: MODE_STANDBY}
+                controller, options={**controller.options, OPT_OPERATION_MODE: MODE_STANDBY}
             )
 
     # A battery set up without its Take part switch, or with one it no longer
@@ -881,12 +953,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return unloaded
     if unloaded:
         store = hass.data.get(DOMAIN, {})
-        store.pop(entry.entry_id, None)
+        runtime = None
+        if kind == DEVICE_TYPE_CONTROLLER:
+            # The runtime lives under the device entry, not this one.
+            device_id = entry.data[CONF_DEVICE_ENTRY]
+            runtime = store.pop(f"{device_id}{RUNTIME_SUFFIX}", None)
+        else:
+            # The device entry owns its coordinator; the controller owns the
+            # runtime, keyed by this entry's id.
+            store.pop(entry.entry_id, None)
         # Drop the meter subscriptions before the controller leaves the store.
         # After the pop, _link_meters can no longer reach it, so a listener
         # left behind here would outlive the entry and keep trimming a device
         # Home Assistant considers unloaded.
-        runtime = store.pop(f"{entry.entry_id}{RUNTIME_SUFFIX}", None)
         if runtime is not None:
             runtime["controller"].detach_meter()
             # Written before a reload sets the entry up again and reads it.
@@ -912,6 +991,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
             notify_changed(hass, target, f"**{target.title}** no longer has a Price Control of its own.")
         return
+    if kind in (DEVICE_TYPE_BATTERY, DEVICE_TYPE_METER):
+        # A battery gone: its regulation entry goes with it (v1.10.0).
+        for other in hass.config_entries.async_entries(DOMAIN):
+            if other.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER and other.data.get(CONF_DEVICE_ENTRY) == entry.entry_id:
+                await hass.config_entries.async_remove(other.entry_id)
+        return
     if kind not in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL):
         return
     others = [
@@ -935,7 +1020,8 @@ def _reload_mismatched(hass: HomeAssistant, members: set[str]) -> None:
             continue
         battery_id = key[: -len(RUNTIME_SUFFIX)]
         if bool(runtime.get("take_part")) != (battery_id in members):
-            hass.config_entries.async_schedule_reload(battery_id)
+            # The Take part switch lives on the controller entry since v1.10.0.
+            hass.config_entries.async_schedule_reload(runtime.get("controller_entry", battery_id))
 
 
 # ── Dashboard ────────────────────────────────────────────────────────────
@@ -982,8 +1068,12 @@ def dashboard_args(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     device_id = coordinator.device_id or entry.unique_id or entry.entry_id
     model = entry.data.get(CONF_MODEL) or "SolarFlow"
     battery = (
-        _prefix(registry, f"{device_id}_controller_status", "controller_status")
+        _prefix(registry, f"{device_id}_electricLevel", "state_of_charge")
         or f"{slugify(f'Zendure {model}')}_"
+    )
+    controller_prefix = (
+        _prefix(registry, f"{device_id}_controller_controller_status", "controller_status")
+        or f"{slugify(f'Regulation {device_id}')}_"
     )
     meter = None
     meters = [
@@ -1009,8 +1099,8 @@ def dashboard_args(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     external_ids: dict[str, str] = {}
     ext_ids = [k for k, m in hass.data.get(DOMAIN, {}).items() if isinstance(m, ExternalMeter)]
     runtime = store.get(f"{entry.entry_id}{RUNTIME_SUFFIX}") or {}
-    controller = runtime.get("controller")
-    linked = getattr(controller, "external", None)
+    ctrl = runtime.get("controller")
+    linked = getattr(ctrl, "external", None)
     # The meter this battery is linked to first, so its sensors are the ones named.
     ext_ids.sort(key=lambda k: hass.data[DOMAIN][k] is not linked)
     if ext_ids:
@@ -1023,7 +1113,7 @@ def dashboard_args(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     # The grid figures name the sensor of the meter that steers, with its
     # history (v1.6.6): the Zendure P1 meter's total or the external one.
     grid = None
-    source = controller.grid_source() if controller is not None else METER_SOURCE_ZENDURE
+    source = ctrl.grid_source() if ctrl is not None else METER_SOURCE_ZENDURE
     zendure_grid = f"sensor.{meter}grid_power_total" if meter else None
     external_grid = external_ids.get("power") if linked is not None or not meter else None
     if source == METER_SOURCE_EXTERNAL:
@@ -1038,6 +1128,7 @@ def dashboard_args(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         },
         "external_ids": external_ids,
         "battery": battery,
+        "controller": controller_prefix,
         "meter": meter,
         "external": bool(external_meters(hass)),
         "ceiling": min(max(ceiling, 800), 5000),
