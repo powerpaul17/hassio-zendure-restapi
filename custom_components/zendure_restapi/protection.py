@@ -226,19 +226,19 @@ class ProtectionMixin:
 
     def _solar_windows(self) -> tuple | None:
         """The day windows of this battery's Price Control under the fixed tariff (v1.8.2)."""
-        entry = getattr(self.coordinator, "config_entry", None)
+        entry = getattr(self.port, "config_entry", None)
         if entry is None:
             return None
         from .pricecontrol import solar_windows_for
 
-        return solar_windows_for(self.coordinator.hass, entry.entry_id, False)
+        return solar_windows_for(self.port.hass, entry.entry_id, False)
 
     def _import_periods(self) -> list[tuple[datetime, datetime, float]]:
         """(start, end, import price) ahead, from the Price Control entry of this battery."""
-        entry = getattr(self.coordinator, "config_entry", None)
+        entry = getattr(self.port, "config_entry", None)
         if entry is None:
             return []
-        for item in self.coordinator.hass.data.get(DOMAIN, {}).values():
+        for item in self.port.hass.data.get(DOMAIN, {}).values():
             if getattr(item, "battery_entry_id", None) == entry.entry_id and hasattr(item, "import_periods"):
                 try:
                     return list(item.import_periods())
@@ -296,7 +296,7 @@ class ProtectionMixin:
     def _blocked(self, direction: str) -> str:
         """Why a direction is closed, with where it opens again while held past the device."""
         text = SOC_BLOCKED[direction]
-        data = self.coordinator.data or {}
+        data = self.port.snapshot or {}
         if direction == "discharge" and self._empty_latch:
             floor = _soc_percent(data, "minSoc", 0.1)
             if floor is not None:

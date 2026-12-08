@@ -77,6 +77,7 @@ from ..const import (
 )
 from ..controller import ZendureController
 from ..coordinator import ZendureCoordinator
+from ..port import LocalBatteryPort
 from ..cluster.contract import GroupSettings
 from ..cluster.runtime import ClusterCoordinator
 from ..member import ZendureMember
@@ -392,7 +393,7 @@ class VirtualCluster:
             return 0.0
 
     def _source_soc(self) -> float:
-        data = (self.source.coordinator.data or {}) if self.source is not None else {}
+        data = (self.source.port.snapshot or {}) if self.source is not None else {}
         try:
             return float(data.get("electricLevel"))
         except (TypeError, ValueError):
@@ -412,8 +413,8 @@ class VirtualCluster:
         self.source_settings = runtime["settings"]
         source_entry = self.hass.config_entries.async_get_entry(self.source_id)
         self.source_name = source_entry.title if source_entry is not None else "battery"
-        source_coord: ZendureCoordinator = self.source.coordinator
-        model = model_name(source_coord.product) if source_coord.product else "SolarFlow"
+        source_port = self.source.port
+        model = model_name(source_port.product) if source_port.product else "SolarFlow"
         capacity = self._capacity()
         self.energy = self.energy_per_percent()
         scan = int((source_entry.options if source_entry else {}).get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
@@ -432,14 +433,14 @@ class VirtualCluster:
         tail = self.entry.entry_id[-6:].upper()
         for index, soc in enumerate(socs, start=1):
             serial = f"SIMULATED{index}{tail}"
-            device = VirtualDevice(source_coord.raw, serial, soc, capacity,
+            device = VirtualDevice(source_port.raw, serial, soc, capacity,
                                extra_delay=lambda i=index: self.response_offset(i),
                                wh_per_percent=self.energy["wh_per_percent"],
                                charge_efficiency=self.energy["charge_efficiency"])
             coordinator = VirtualCoordinator(self.hass, VirtualApi(device), scan)
             settings = MemorySettings(own)
             view = SettingsView(settings)
-            controller = ZendureController(coordinator, view)
+            controller = ZendureController(LocalBatteryPort(coordinator), view)
             controller.virtual = True
             # A fixed name, whatever the model (v1.7.3): the entity ids stay the
             # same when another battery is copied. Until v1.7.2 Virtual Mix n,
@@ -618,10 +619,10 @@ class VirtualCluster:
         measured = getattr(self.source.measure, "usable_capacity", None) if self.source else None
         if measured:
             return float(measured)
-        coordinator = self.source.coordinator if self.source else None
-        data = (coordinator.data or {}) if coordinator else {}
+        port = self.source.port if self.source else None
+        data = (port.snapshot or {}) if port else {}
         total = 0.0
-        for index in range(1, (coordinator.pack_count if coordinator else 0) + 1):
+        for index in range(1, (port.pack_count if port else 0) + 1):
             prefix = f"{PACK_PREFIX}{index}."
             _, kwh = pack_model(data.get(f"{prefix}sn"), data.get(f"{prefix}packType"))
             total += kwh or 0.0

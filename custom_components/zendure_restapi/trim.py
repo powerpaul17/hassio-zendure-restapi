@@ -129,7 +129,7 @@ class TrimMixin:
         if direction is None:
             return
 
-        data = self.coordinator.data or {}
+        data = self.port.snapshot or {}
         if not data:
             return
 

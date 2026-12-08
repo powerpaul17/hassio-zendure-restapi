@@ -68,7 +68,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .api import ZendureApiError
+from .port import BatteryPort, BatteryWriteError
 from .const import (
     DOMAIN,
     CLUSTER_KEY,
@@ -258,10 +258,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def __init__(
         self,
-        coordinator: ZendureCoordinator,
+        port: BatteryPort,
         settings: ZendureSettings | SettingsView,
     ) -> None:
-        self.coordinator = coordinator
+        self.port = port
         self.settings = settings
         # A clone in a virtual cluster (v1.7.1): its device is a model.
         self.virtual = False
@@ -375,7 +375,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # never announces itself; the only trace it leaves is a setpoint this
         # controller did not write. Comparing the two is what makes it
         # measurable on the same yardstick as the loops here.
-        self.trace = ZendureTrace(coordinator.hass, prefix=self._trace_prefix)
+        self.trace = ZendureTrace(port.hass, prefix=self._trace_prefix)
         self._write_source = "none"
         # The last few values written per key, newest first, not just the
         # newest one. The device's report lags a write by a sample or two, so
@@ -490,7 +490,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         if self._active_source() != source:
             return
-        self.coordinator.hass.async_create_task(self.async_sample())
+        self.port.hass.async_create_task(self.async_sample())
 
     def detach_meter(self) -> None:
         """Drop both meter subscriptions. Called when the entry unloads."""
@@ -508,24 +508,24 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         self._issue(create=False)
         self._standby_issue(False)
         if self.trace.active:
-            self.coordinator.hass.async_create_task(self.trace.async_close())
+            self.port.hass.async_create_task(self.trace.async_close())
 
     # ── Measured diagnostics ─────────────────────────────────────────────
 
     async def async_load_measure(self) -> None:
         """Pick up what was measured before the restart."""
-        entry = getattr(self.coordinator, "config_entry", None)
+        entry = getattr(self.port, "config_entry", None)
         if entry is None:
             return
         self._measure_store = Store(
-            self.coordinator.hass, MEASURE_STORE_VERSION, f"{DOMAIN}.measure_{entry.entry_id}"
+            self.port.hass, MEASURE_STORE_VERSION, f"{DOMAIN}.measure_{entry.entry_id}"
         )
 
         async def _on_stop(_event: Any) -> None:
             await self.async_save_measure()
 
         entry.async_on_unload(
-            self.coordinator.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, _on_stop)
+            self.port.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, _on_stop)
         )
         try:
             self.measure.load(await self._measure_store.async_load())
@@ -541,12 +541,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     @callback
     def observe(self) -> None:
         """One battery poll for the measured diagnostics. Records, never steers."""
-        data = self.coordinator.data or {}
+        data = self.port.snapshot or {}
         if not data:
             return
         try:
             self.measure.check_echo(
-                self.coordinator.fetch_started_at,
+                self.port.fetch_started_at,
                 {key: data.get(key) for key in ("inputLimit", "outputLimit")},
                 _as_int(data.get("socLimit")),
             )
@@ -562,14 +562,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._measure_saved_at is None or now - self._measure_saved_at >= MEASURE_SAVE_EVERY
         ):
             self._measure_saved_at = now
-            self.coordinator.hass.async_create_task(self.async_save_measure())
+            self.port.hass.async_create_task(self.async_save_measure())
 
     def _prices(self) -> Any:
         """Prices from the price control entry of this battery, if there is one."""
-        entry = getattr(self.coordinator, "config_entry", None)
+        entry = getattr(self.port, "config_entry", None)
         if entry is None:
             return None
-        for item in self.coordinator.hass.data.get(DOMAIN, {}).values():
+        for item in self.port.hass.data.get(DOMAIN, {}).values():
             if getattr(item, "battery_entry_id", None) == entry.entry_id and hasattr(item, "prices"):
                 return item.prices()
         return None
@@ -577,7 +577,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     def _measure_sample(self, data: dict[str, Any]) -> Sample:
         pack, _ = self._pack_power(data)
         capacity = 0.0
-        for index in range(1, self.coordinator.pack_count + 1):
+        for index in range(1, self.port.pack_count + 1):
             prefix = f"{PACK_PREFIX}{index}."
             _, kwh = pack_model(data.get(f"{prefix}sn"), data.get(f"{prefix}packType"))
             capacity += kwh or 0.0
@@ -612,7 +612,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         now = dt_util.utcnow()
         error: float | None = None
         direction = self._trim_direction
-        data = self.coordinator.data or {}
+        data = self.port.snapshot or {}
         if grid is not None and direction is not None and data:
             charging = direction == "charge"
             buffer = self.settings.get_int(
@@ -628,8 +628,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def _standby_issue(self, create: bool) -> None:
         """A repair while the battery draws far more at rest than it should."""
-        entry = getattr(self.coordinator, "config_entry", None)
-        hass = self.coordinator.hass
+        entry = getattr(self.port, "config_entry", None)
+        hass = self.port.hass
         if entry is None or hass is None:
             return
         issue_id = f"standby_draw_{entry.entry_id}"
@@ -658,7 +658,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         self._busy = True
         try:
             await self._run()
-        except ZendureApiError as err:
+        except BatteryWriteError as err:
             self.state.status = "error"
             self.state.reason = str(err)
             _LOGGER.warning("Controller write failed: %s", err)
@@ -684,7 +684,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # from measured battery power further down, and a reset in between
         # would let the trim loop order those watts a second time.
 
-        data = self.coordinator.data or {}
+        data = self.port.snapshot or {}
         if not data:
             self._set_state("waiting", "no device data")
             return
@@ -1171,7 +1171,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # nor contests the real grid, so the real battery is never blocked (v1.7.1).
         if self.virtual:
             return None
-        store = self.coordinator.hass.data.setdefault(DOMAIN, {})
+        store = self.port.hass.data.setdefault(DOMAIN, {})
         # With a battery cluster set up, its primary holds the grid and a
         # battery outside it stands aside, whoever came first (v1.7.0).
         # Only while the group steers: with no battery taking part, or the
@@ -1197,7 +1197,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         )
 
     def _release_grid(self) -> None:
-        store = self.coordinator.hass.data.get(DOMAIN, {})
+        store = self.port.hass.data.get(DOMAIN, {})
         if store.get(GRID_OWNER_KEY) is self:
             store.pop(GRID_OWNER_KEY, None)
 
@@ -1214,7 +1214,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                 "or choose a mode that is not smart"
             )
         else:
-            name = other.coordinator.device_id or "another battery"
+            name = other.port.device_id or "another battery"
             reason = (
                 f"{name} already steers on the grid; smart modes run on one battery "
                 "at a time — a battery cluster lets up to four steer together"
@@ -1253,7 +1253,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if delay <= 0:
             return 0
 
-        interval = self.coordinator.update_interval
+        interval = self.port.update_interval
         seconds = interval.total_seconds() if interval else 10.0
         if seconds <= 0:
             return 1
@@ -1361,7 +1361,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # reversal is then written into an inverter that is running. Treating
         # the reading as "not idle" costs one cycle of patience.
         if self._fast_write_at is not None:
-            started = self.coordinator.fetch_started_at
+            started = self.port.fetch_started_at
             if started is not None and self._fast_write_at >= started:
                 self._idle_flag = False
                 _LOGGER.debug(
@@ -1795,7 +1795,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def _trace_prefix(self) -> str:
         """trace_<last four of the serial number>, so two batteries' files differ (v1.7.5)."""
-        serial = str(getattr(self.coordinator, "device_id", "") or "")
+        serial = str(getattr(self.port, "device_id", "") or "")
         tail = "".join(ch for ch in serial[-4:] if ch.isalnum())
         return f"trace_{tail}" if tail else "trace"
 
@@ -1812,7 +1812,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                 await self.trace.async_close()
             return
 
-        data = self.coordinator.data or {}
+        data = self.port.snapshot or {}
         meter_data = (self.meter.data or {}) if self.meter is not None else {}
 
         limits = {
@@ -1822,9 +1822,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         writer = self._writer
 
         age = ""
-        if self.coordinator.updated_at is not None:
+        if self.port.updated_at is not None:
             age = round(
-                (dt_util.utcnow() - self.coordinator.updated_at).total_seconds(), 1
+                (dt_util.utcnow() - self.port.updated_at).total_seconds(), 1
             )
 
         # The accepted reading and the raw one are both recorded: when the
@@ -1885,7 +1885,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         total = 0.0
         seen = False
         states: set[int] = set()
-        for index in range(1, self.coordinator.pack_count + 1):
+        for index in range(1, self.port.pack_count + 1):
             state = _as_int(data.get(f"{PACK_PREFIX}{index}.state"))
             power = data.get(f"{PACK_PREFIX}{index}.power")
             if power is None:
@@ -1951,17 +1951,17 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         its SOC bound (a limit going to 0 while it reports upper or lower
         limit) is the device, not a second controller.
         """
-        data = self.coordinator.data or {}
+        data = self.port.snapshot or {}
         limits = {
             "inputLimit": _as_int(data.get("inputLimit")),
             "outputLimit": _as_int(data.get("outputLimit")),
         }
         self._foreign_values = []
         self._watch_smart_reset(data)
-        if self.coordinator.restart_seq != self._restart_seen:
+        if self.port.restart_seq != self._restart_seen:
             # Limits that moved across a restart are what the device kept in
             # flash. Nobody wrote them: not this controller, not a second one.
-            self._restart_seen = self.coordinator.restart_seq
+            self._restart_seen = self.port.restart_seq
             self._seen_limits = dict(limits)
             self._writer = "restart"
             self._restart_check(data, after_restart=True)
@@ -1981,7 +1981,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         without a new messageId sequence, this is the remaining trace of a
         restart. A 0 that this controller wrote itself (standby) is not one.
         """
-        updated = self.coordinator.updated_at
+        updated = self.port.updated_at
         if updated is None or updated == self._smart_checked_at:
             return
         self._smart_checked_at = updated
@@ -1994,9 +1994,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._prev_smart == 1
             and smart == 0
             and not own
-            and self.coordinator.restart_seq == self._restart_seen
+            and self.port.restart_seq == self._restart_seen
         ):
-            self.coordinator.note_restart("smartMode", self._prev_snapshot, data)
+            self.port.note_restart("smartMode", self._prev_snapshot, data)
         self._prev_smart = smart
         self._prev_snapshot = {key: data.get(key) for key in RESTART_KEYS}
 
@@ -2019,7 +2019,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                 # Written back on the next standby cycle, not now: one stable
                 # poll after the restart first (v1.7.4).
                 self._restore = restore
-                self._restore_seen_at = self.coordinator.updated_at
+                self._restore_seen_at = self.port.updated_at
                 _LOGGER.info(
                     "Restart in standby with limits of our own (charge %s W, discharge %s W): "
                     "writing back the last own setting %s", limit_in, limit_out, restore,
@@ -2068,7 +2068,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         restore = self._restore
         if restore is None:
             return False
-        if self.coordinator.updated_at == self._restore_seen_at:
+        if self.port.updated_at == self._restore_seen_at:
             self._set_state("standby", "restart: one stable poll before the last own setting goes back")
             return True
         ota = _as_int(data.get("OTAState"))
@@ -2089,8 +2089,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         return True
 
     def _restart_issue(self, create: bool, limit_in: int = 0, limit_out: int = 0) -> None:
-        entry = getattr(self.coordinator, "config_entry", None)
-        hass = self.coordinator.hass
+        entry = getattr(self.port, "config_entry", None)
+        hass = self.port.hass
         if entry is None or hass is None:
             return
         issue_id = f"restart_limits_{entry.entry_id}"
@@ -2114,8 +2114,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def _stop_key(self) -> str:
         """Which battery `_OPEN_LIMITS` means: its entry, else its device."""
-        coordinator = self.coordinator
-        return str(getattr(coordinator, "entry_id", None) or getattr(coordinator, "device_id", None) or id(coordinator))
+        port = self.port
+        return str(getattr(port, "entry_id", None) or getattr(port, "device_id", None) or id(port))
 
     def _check_stale_limit(self, data: dict[str, Any]) -> None:
         """A limit left behind in standby (v1.8.7): a repair, never a write.
@@ -2147,8 +2147,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._stale_limit_issue(True, *limits)
 
     def _stale_limit_issue(self, create: bool, limit_in: int = 0, limit_out: int = 0) -> None:
-        entry = getattr(self.coordinator, "config_entry", None)
-        hass = self.coordinator.hass
+        entry = getattr(self.port, "config_entry", None)
+        hass = self.port.hass
         self._stale_issue = create
         if entry is None or hass is None:
             return
@@ -2223,8 +2223,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def _issue(self, create: bool) -> None:
         """A repair in Home Assistant while a second controller is active."""
-        entry = getattr(self.coordinator, "config_entry", None)
-        hass = self.coordinator.hass
+        entry = getattr(self.port, "config_entry", None)
+        hass = self.port.hass
         if entry is None or hass is None:
             return
         issue_id = f"second_controller_{entry.entry_id}"
@@ -2287,7 +2287,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             _LOGGER.debug("skip %s=%s, device already holds it", key, value)
             return
         _LOGGER.debug("write %s: %s -> %s", key, data.get(key), value)
-        await self.coordinator.api.async_write_property(key, value)
+        await self.port.write_property(key, value)
         self.measure.on_command(dt_util.utcnow(), key, _as_int(value))
         self._written(key, value, data)
 
@@ -2309,8 +2309,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return
         _LOGGER.debug("write %s", changes)
         try:
-            await self.coordinator.api.async_write_properties(changes)
-        except ZendureApiError as err:
+            await self.port.write_properties(changes)
+        except BatteryWriteError as err:
             if "connection failed" in str(err) or "timeout" in str(err):
                 raise
             _LOGGER.warning(

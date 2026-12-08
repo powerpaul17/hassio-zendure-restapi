@@ -50,7 +50,7 @@ class VirtualMeter:
         clones: Callable[[], list[Any]],
         factor: Callable[[], float],
     ) -> None:
-        self.hass = source.coordinator.hass
+        self.hass = source.port.hass
         self._source = source            # the real battery's controller
         self._clones = clones            # the VirtualDevices
         self._factor = factor
@@ -145,7 +145,7 @@ class VirtualMeter:
     def sample(self, grid: float | None) -> None:
         if grid is None:
             return
-        data = self._source.coordinator.data or {}
+        data = self._source.port.snapshot or {}
         battery = self._source._battery_power(data) if data else 0.0
         house = float(grid) + float(battery)
         delivered = 0.0

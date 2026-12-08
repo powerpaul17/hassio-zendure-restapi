@@ -21,6 +21,8 @@ from custom_components.zendure_restapi import controller as C
 from custom_components.zendure_restapi.const import DEFAULTS, MODE_STANDBY, OPT_OPERATION_MODE
 from custom_components.zendure_restapi.settings import ZendureSettings
 
+from .helpers import RecordingPort
+
 POLLS = 30
 
 
@@ -42,20 +44,19 @@ def new_installation(data: dict) -> C.ZendureController:
     coordinator.updated_at = C.dt_util.utcnow()
     coordinator.api.async_write_properties = AsyncMock()
     coordinator.api.async_write_property = AsyncMock()
-    controller = C.ZendureController(coordinator, settings)
+    controller = C.ZendureController(RecordingPort(coordinator), settings)
     controller._set_state = MagicMock()  # the status entity is not under test
     return controller
 
 
 def writes(controller: C.ZendureController) -> int:
-    api = controller.coordinator.api
-    return api.async_write_properties.await_count + api.async_write_property.await_count
+    return controller.port.write_properties.await_count + controller.port.write_property.await_count
 
 
 def run_polls(controller: C.ZendureController) -> None:
     async def polls() -> None:
         for _ in range(POLLS):
-            controller.coordinator.updated_at = C.dt_util.utcnow()
+            controller.port.source.updated_at = C.dt_util.utcnow()
             await controller._run()
             await controller.async_trim()
 

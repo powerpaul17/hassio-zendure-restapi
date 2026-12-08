@@ -10,8 +10,23 @@ from unittest.mock import AsyncMock, MagicMock
 from custom_components.zendure_restapi import controller as C
 from custom_components.zendure_restapi import coordinator as CO
 from custom_components.zendure_restapi.measure import BatteryMeasure
+from custom_components.zendure_restapi.port import LocalBatteryPort
 
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+
+
+class RecordingPort(LocalBatteryPort):
+    """A local port whose writes are recorded instead of sent to a device.
+
+    Reading still goes through the real adapter, so a test that sets
+    ``coordinator.data`` or ``coordinator.updated_at`` sees what the controller
+    sees; only the two write methods are stand-ins.
+    """
+
+    def __init__(self, coordinator: Any) -> None:
+        super().__init__(coordinator)
+        self.write_property = AsyncMock()
+        self.write_properties = AsyncMock()
 
 
 def make_coordinator() -> CO.ZendureCoordinator:
@@ -47,9 +62,10 @@ def make_coordinator() -> CO.ZendureCoordinator:
 def make_controller(mode: str, coordinator: Any | None = None) -> C.ZendureController:
     """A controller with a stand-in device API that records every write."""
     c = C.ZendureController.__new__(C.ZendureController)
-    c.coordinator = coordinator or MagicMock()
-    c.coordinator.api.async_write_properties = AsyncMock()
-    c.coordinator.api.async_write_property = AsyncMock()
+    c.port = RecordingPort(coordinator or MagicMock())
+    # The tests still poke the coordinator directly (entry_id, device_id, data);
+    # the port reads through to it, so both names see the same object.
+    c.coordinator = c.port.source
     c._last_written = {}
     c._write_source = "mode"
     c.measure = BatteryMeasure()
@@ -83,6 +99,6 @@ def make_controller(mode: str, coordinator: Any | None = None) -> C.ZendureContr
 
 def sent(c: C.ZendureController) -> list[list[tuple[str, Any]]]:
     """Every request the controller sent, in order, as (key, value) lists."""
-    out = [list(call.args[0].items()) for call in c.coordinator.api.async_write_properties.await_args_list]
-    out += [[call.args] for call in c.coordinator.api.async_write_property.await_args_list]
+    out = [list(call.args[0].items()) for call in c.port.write_properties.await_args_list]
+    out += [[call.args] for call in c.port.write_property.await_args_list]
     return out

@@ -89,7 +89,7 @@ def test_the_trim_loop_ignores_a_step_within_the_noise(monkeypatch):
     feed.grid = 120.0  # 120 W short: more than 40 W, less than ~180 W of noise
     c._noise_prev = feed.grid
     trim(c, data)
-    assert c.coordinator.api.async_write_properties.await_count + c.coordinator.api.async_write_property.await_count == 0
+    assert c.port.write_properties.await_count + c.port.write_property.await_count == 0
     assert c._trim_threshold() == 180
 
 
@@ -100,7 +100,7 @@ def test_the_trim_loop_still_follows_a_real_step(monkeypatch):
     feed.grid = 600.0
     c._noise_prev = feed.grid
     trim(c, data)
-    assert c.coordinator.api.async_write_properties.await_count + c.coordinator.api.async_write_property.await_count >= 1
+    assert c.port.write_properties.await_count + c.port.write_property.await_count >= 1
 
 
 def test_mode_threshold_advice(monkeypatch):

@@ -135,6 +135,7 @@ from .dashboard import (
 )
 from .pricecontrol import PriceControl
 from .coordinator import ZendureCoordinator
+from .port import LocalBatteryPort
 from .entity import migrate_pack_entity_ids
 from .hadevice import MeterPlan
 from .p1meter import ADAPTERS, ExternalMeter
@@ -214,7 +215,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # The controller reads through a view: its own settings, or the
         # cluster's while the battery takes part (v1.7.0).
         view = SettingsView(settings)
-        controller = ZendureController(coordinator, view)
+        controller = ZendureController(LocalBatteryPort(coordinator), view)
         store[f"{entry.entry_id}{RUNTIME_SUFFIX}"] = {
             "settings": settings,
             "view": view,

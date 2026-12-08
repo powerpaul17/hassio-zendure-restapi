@@ -250,7 +250,7 @@ class LowDemandMixin:
         if not self._smart_active:
             self._clear_start_clock()
             return False
-        data = self.coordinator.data
+        data = self.port.snapshot
         grid = self._meter_power()
         if grid is None or not isinstance(data, dict) or not data:
             self._clear_start_clock()

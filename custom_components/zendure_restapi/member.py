@@ -70,8 +70,8 @@ class ZendureMember:
 
     def reading(self) -> Reading:
         c = self.controller
-        data = c.coordinator.data or {}
-        available = bool(data) and c.coordinator.last_update_success is not False \
+        data = c.port.snapshot or {}
+        available = bool(data) and c.port.last_update_success is not False \
             and not c._unloaded and self.taking_part()
         full, empty = _soc_bounds(data) if data else (False, False)
         # Held past the device's flag until minSoc/socSet ± 5 points (v1.7.5).
@@ -80,7 +80,7 @@ class ZendureMember:
         capacity = c.measure.usable_capacity
         if not capacity:
             total = 0.0
-            for index in range(1, (c.coordinator.pack_count or 0) + 1):
+            for index in range(1, (c.port.pack_count or 0) + 1):
                 prefix = f"{PACK_PREFIX}{index}."
                 _, kwh = pack_model(data.get(f"{prefix}sn"), data.get(f"{prefix}packType"))
                 total += kwh or 0.0

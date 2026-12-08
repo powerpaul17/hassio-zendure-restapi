@@ -20,7 +20,7 @@ from custom_components.zendure_restapi import repairs as R
 from custom_components.zendure_restapi.const import DEFAULTS, OPT_OPERATION_MODE, OPT_STALE_IGNORED, STALE_LIMIT_S
 from custom_components.zendure_restapi.settings import SettingsView, ZendureSettings
 
-from .helpers import T0, make_controller, make_coordinator, sent
+from .helpers import RecordingPort, T0, make_controller, make_coordinator, sent
 
 HELD = {"inputLimit": 0, "outputLimit": 600, "smartMode": 1, "acMode": 2}
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "zendure_restapi"
@@ -147,7 +147,7 @@ def _entry_controller(options: dict, data: dict) -> tuple[C.ZendureController, S
     coordinator.updated_at = C.dt_util.utcnow()
     coordinator.api.async_write_properties = AsyncMock()
     coordinator.api.async_write_property = AsyncMock()
-    controller = C.ZendureController(coordinator, SettingsView(settings))
+    controller = C.ZendureController(RecordingPort(coordinator), SettingsView(settings))
     controller._set_state = MagicMock()
     return controller, entry
 
