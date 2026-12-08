@@ -8,6 +8,7 @@ of the device's SOC fields; nothing here holds state of its own.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import logging
@@ -15,7 +16,6 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .cluster.contract import solar_wait
 from .const import (
     DOMAIN,
     AC_MODE_CHARGE,
@@ -32,7 +32,6 @@ from .const import (
     SOC_PROTECT_OFF,
     soc_protection_choice,
 )
-from .settings import ROLE_PROTECT
 from .control_util import _as_int
 
 # The controller's own logger, so log settings for it keep covering these lines.
@@ -68,14 +67,6 @@ def _soc_percent(data: dict[str, Any], key: str, scale: float) -> float | None:
         return None
 
 
-def _below_floor(data: dict[str, Any]) -> bool:
-    """Whether the state of charge is under the battery's lower SOC limit (minSoc, tenths)."""
-    try:
-        return float(data.get("electricLevel")) < float(data.get("minSoc")) / 10.0
-    except (TypeError, ValueError):
-        return False
-
-
 def _refused(data: dict[str, Any], charging: bool) -> str:
     """Suffix for quick and manual: those modes keep their order at a bound,
     because the order is the operator's, but the status says it lands nowhere."""
@@ -94,17 +85,6 @@ class ProtectionMixin:
 
     async def _handle_soc_protection(self, data: dict[str, Any], mode: str) -> bool:
         """Charge from under the lower SOC bound to that bound + SOC_REARM_POINTS. Returns True when it acted."""
-        if getattr(self.settings, "coordinated", False):
-            self._stand_down()
-            if getattr(self.settings, "role", None) == ROLE_PROTECT:
-                return await self._protect_for_group(data)
-            # In a battery cluster the group decides (v1.7.0): a battery
-            # under its floor stops discharging there (see _bounds) instead of
-            # charging from the grid on its own while the others discharge —
-            # measured as 2400 W from one battery into the other for 55 s.
-            # With every battery under its floor the cluster charges them all
-            # (v1.7.6, role protect).
-            return False
         if self._soc_protection() == SOC_PROTECT_OFF:
             self._stand_down()
             return False
@@ -231,7 +211,7 @@ class ProtectionMixin:
             return None
         from .pricecontrol import solar_windows_for
 
-        return solar_windows_for(self.port.hass, entry.entry_id, False)
+        return solar_windows_for(self.port.hass, entry.entry_id)
 
     def _import_periods(self) -> list[tuple[datetime, datetime, float]]:
         """(start, end, import price) ahead, from the Price Control entry of this battery."""
@@ -247,30 +227,8 @@ class ProtectionMixin:
                     return []
         return []
 
-    async def _protect_for_group(self, data: dict[str, Any]) -> bool:
-        """The cluster has every battery under its floor and charges them (v1.7.6)."""
-        if await self._reverse_guard(data, "charge"):
-            return True
-        limit = self._cap(data, charging=True)
-        await self._write_direction(data, AC_MODE_CHARGE, limit)
-        soc = _soc_percent(data, "electricLevel", 1.0)
-        floor = _soc_percent(data, "minSoc", 0.1)
-        to = f" to {floor + SOC_REARM_POINTS:g}%" if floor is not None else ""
-        self._set_state(
-            "protecting",
-            f"cluster: every battery under its SOC floor, SOC {soc if soc is not None else '?'}%, charging{to}",
-            target=limit,
-            direction="charge",
-        )
-        return True
-
     def _bounds(self, data: dict[str, Any]) -> tuple[bool, bool]:
-        """(full, empty) as this battery must respect them.
-
-        On its own: the device's socLimit, as before. In a battery cluster a
-        battery under its SOC floor counts as empty as well: its own SOC
-        protection stands down there, so the floor is held by not discharging.
-        """
+        """(full, empty) as this battery must respect them."""
         full, empty = _soc_bounds(data)
         # Kept past the device's own flag (v1.7.5): empty until minSoc +
         # SOC_REARM_POINTS, full until socSet − SOC_REARM_POINTS. The device
@@ -289,8 +247,6 @@ class ProtectionMixin:
             self._full_latch = False
         full = full or self._full_latch
         empty = empty or self._empty_latch
-        if getattr(self.settings, "coordinated", False) and _below_floor(data):
-            empty = True
         return full, empty
 
     def _blocked(self, direction: str) -> str:
@@ -321,3 +277,47 @@ class ProtectionMixin:
             if 0 < held <= DEVICE_SELF_CHARGE_W and not ours:
                 items = [("outputLimit", 0)]
         return items
+
+
+@dataclass(frozen=True)
+class SolarWait:
+    """What SOC protection does under the fixed tariff (v1.8.2).
+
+    `charge_at` None: charge from the grid now, `why` says why. Otherwise it
+    waits until `charge_at` (epoch seconds): for daylight first when
+    `daylight_at` is set, then for solar surplus; `charge_label` is the end of
+    the day as HH:MM when that is the moment, None when the wait runs out first.
+    """
+
+    charge_at: float | None
+    why: str | None = None
+    daylight_at: str | None = None
+    charge_label: str | None = None
+
+
+def solar_wait(since: float, now: float, windows: tuple | list, window_s: float) -> SolarWait:
+    """Under the fixed tariff every quarter costs the same: wait for the sun.
+
+    From the moment the battery fell under its floor (`since`) it charges from
+    solar surplus during the window of the day, and from the grid at the end
+    of that window, or once `window_s` has passed if that comes first. Under
+    the floor at night, it first waits for the window to open, if that is
+    within `window_s`. Windows are (start, end, start HH:MM, end HH:MM).
+    """
+    later = [w for w in windows if w[1] > since]
+    if not later:
+        return SolarWait(None, "direct: no daylight")
+    start, end, start_label, end_label = later[0]
+    deadline = since + window_s
+    hours = int(window_s // 3600)
+    if start > deadline:
+        return SolarWait(None, f"direct: no daylight within {hours} h")
+    charge_at = min(end, deadline)
+    if now >= charge_at:
+        return SolarWait(None, "direct: no solar surplus by the end of the day" if end <= deadline
+                         else f"direct: waited {hours} h")
+    return SolarWait(
+        charge_at,
+        daylight_at=start_label if now < start else None,
+        charge_label=end_label if end <= deadline else None,
+    )

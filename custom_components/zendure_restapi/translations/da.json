@@ -9,9 +9,7 @@
           "external_meter": "Ekstern netmåler via IP — hurtigst (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM)",
           "ha_meter": "Ekstern netmåler fra Home Assistant (Shelly, DSMR, SMA, Huawei, …)",
           "price_control": "Prisstyring — oplad, når strøm er billig, aflad, når den er dyr (Nord Pool, EPEX Spot, Zonneplan, …)",
-          "controller": "Regulation — steer a battery automatically (add after the battery itself)",
-          "battery_cluster": "Batteriklynge — op til seks batterier, på enhver fase, som ét system",
-          "virtual_cluster": "Virtual cluster (simulated) — copies of a battery under a cluster, writing nothing real"
+          "controller": "Regulation — steer a battery automatically (add after the battery itself)"
         }
       },
       "zendure": {
@@ -101,20 +99,6 @@
         "data": {
           "export_positive": "Måleren viser salg som positivt (vend fortegnet)"
         }
-      },
-      "battery_cluster": {
-        "title": "Batteriklynge",
-        "description": "Angiv for hvert batteri, der deltager, den fase det er tilsluttet: flere batterier må dele en fase, i alt op til {max} batterier. Vælg *deltager ikke* for at lade et batteri være udenfor. Buffere, starttærskler og måler overtages fra det første batteri; gruppen starter i standby. Batterier kan senere tilføjes, ændres eller fjernes under klyngen."
-      },
-      "virtual_cluster": {
-        "title": "Virtual cluster (simulated)",
-        "description": "Up to three copies of one of your batteries under a cluster of their own, with a virtual P1: the house load times the Load factor, minus what the copies deliver. Nothing is written to the real battery and the grid is not claimed; the test costs only computing power. Copies, Load factor and Reset are entities of the Virtual cluster; Max share, SoC offset and Extra response time are entities of each copy.",
-        "data": {
-          "source_battery": "Battery to copy"
-        },
-        "data_description": {
-          "source_battery": "The copies take its model, maxima, SOC limits and tuning; the first copy starts on its state of charge."
-        }
       }
     },
     "error": {
@@ -124,9 +108,7 @@
       "homewizard_api_off": "Måleren svarer ikke. Slå Lokal API til i HomeWizard Energy-appen, og prøv igen.",
       "not_a_power_sensor": "Denne sensor har lige nu ingen effektværdi (enhed W eller kW, numerisk tilstand).",
       "same_entity": "Eksportsensoren skal være en anden end effektsensoren.",
-      "no_power_total": "Ingen effektsensor på denne enhed giver en nettotal. Vælg så sensorerne manuelt.",
-      "no_member": "Vælg en fase for mindst ét batteri.",
-      "too_many_batteries": "Mere end {max} batterier: en klynge tager højst {max}."
+      "no_power_total": "Ingen effektsensor på denne enhed giver en nettotal. Vælg så sensorerne manuelt."
     },
     "abort": {
       "already_configured": "Denne enhed er allerede konfigureret.",
@@ -134,8 +116,7 @@
       "no_identity": "Enheden svarede, men angav hverken serienummer eller enheds-id.",
       "wrong_meter_type": "Adressen svarer, men ikke som denne målertype. Kontrollér målertypen.",
       "not_a_p1_meter": "Denne HomeWizard-enhed er ikke en P1-måler.",
-      "no_battery": "Tilføj først et Zendure-batteri.",
-      "cluster_exclusive": "A battery cluster and a Virtual cluster exclude each other. Delete the other one first."
+      "no_battery": "Tilføj først et Zendure-batteri."
     }
   },
   "options": {
@@ -186,27 +167,6 @@
         "description": "**{device}** — nettoeffekt fra nettet, køb positivt:\n\n{sensors}\n\nNu: **{reading}**. Med sol på panelerne og lidt forbrug i huset bør det være salg til nettet. Er køb og salg byttet om, så sæt kryds i feltet.",
         "data": {
           "export_positive": "Måleren viser salg som positivt (vend fortegnet)"
-        }
-      },
-      "cluster": {
-        "title": "Batteriklynge",
-        "description": "Driftstilstand, buffere, tærskler og målerkilde er entiteter på klyngen. Batterierne er dens underposter.",
-        "data": {
-          "external_meter": "Ekstern måler",
-          "rebuild_dashboard": "Genopbyg dashboard (dine egne ændringer går tabt)"
-        }
-      },
-      "virtual": {
-        "title": "Virtual cluster",
-        "description": "Copies, offsets, Max share and the group settings are entities of the Virtual cluster and its copies.",
-        "data": {
-          "reset_copies": "Nulstil kopier: hver kopi stoppes og startes igen omkring dit batteris ladetilstand",
-          "reset_settings": "Reset settings: every setting of the Virtual cluster and its copies back to its default",
-          "rebuild_dashboard": "Genopbyg dashboard (dine egne ændringer går tabt)"
-        },
-        "data_description": {
-          "reset_copies": "The copies stop, both limits go to 0, and each starts again at your battery's state of charge plus its SoC offset.",
-          "reset_settings": "Hver indstilling af Virtual cluster og dets kopier tilbage til standardværdien (se dokumentationen). Kopierne kører videre; sæt også flueben ved Nulstil kopier for at starte dem med de nye forskydninger. Dit eget batteri og Price Control røres ikke."
         }
       }
     },
@@ -711,42 +671,11 @@
       "usage_profile": {
         "name": "Brugsprofil"
       },
-      "group_power": {
-        "name": "Batterieffekt"
-      },
-      "group_state_of_charge": {
-        "name": "Ladetilstand"
-      },
-      "members": {
-        "name": "Deltagende batterier"
-      },
-      "virtual_p1_power": {
-        "name": "Grid power"
-      },
-      "virtual_p1_house_load": {
-        "name": "House load"
-      },
-      "virtual_p1_real_grid": {
-        "name": "Real grid power"
-      },
       "input_limit": {
         "name": "Charge limit"
       },
       "output_limit": {
         "name": "Discharge limit"
-      },
-      "cluster_status": {
-        "name": "Status",
-        "state": {
-          "standby": "Standby",
-          "idle": "Inaktiv",
-          "regulating": "Regulerer",
-          "concentrated": "Ét batteri",
-          "reversing": "Skifter retning",
-          "quick": "Fuld effekt",
-          "meter_stale": "Ingen målerværdi",
-          "protecting": "Beskytter"
-        }
       }
     },
     "binary_sensor": {
@@ -951,17 +880,6 @@
       },
       "trace_recording": {
         "name": "Sporoptagelse"
-      },
-      "take_part": {
-        "name": "Deltag"
-      }
-    },
-    "button": {
-      "reset": {
-        "name": "Reset"
-      },
-      "rebuild_dashboard": {
-        "name": "Genopbyg dashboard"
       }
     }
   },
@@ -971,14 +889,6 @@
         "spot_vat": "Spotpris inkl. moms",
         "spot": "Spotpris ekskl. moms",
         "import_price": "Købspris (hele tariffen)"
-      }
-    },
-    "phase": {
-      "options": {
-        "none": "Deltager ikke",
-        "l1": "L1",
-        "l2": "L2",
-        "l3": "L3"
       }
     }
   },
@@ -1012,48 +922,6 @@
             "description": "Operation mode er standby, men {device} holder opladning {input} W, afladning {output} W, sat af noget andet end denne integration: en anden automatisering, Zendure-appen, en styring på enheden eller en anden Home Assistant. I standby sætter denne integration ingen egne grænser: skift til standby sender ét stop, og en start af Home Assistant i standby skriver intet. Batteriet beholder altså den grænse, det fik. Vil du stoppe batteriet, så vælg selv standby igen eller en anden Operation mode. Knappen nedenfor sender intet til batteriet; den skjuler kun denne meddelelse, så længe batteriet bliver i standby, for eksempel på en anden Home Assistant. Kommer grænsen tilbage, styrer noget andet: se dokumentationen om en anden styring."
           }
         }
-      }
-    }
-  },
-  "config_subentries": {
-    "battery": {
-      "entry_type": "Batteri",
-      "initiate_flow": {
-        "user": "Tilføj batteri"
-      },
-      "step": {
-        "user": {
-          "title": "Tilføj et batteri",
-          "description": "Et batteri fra denne integration, som endnu ikke hører til klyngen. Flere batterier må dele en fase.",
-          "data": {
-            "battery_entry": "Batteri",
-            "phase": "Fase",
-            "priority": "Prioritet",
-            "max_share": "Maksimal andel"
-          },
-          "data_description": {
-            "priority": "1 til 9. Den højeste er primary; ved lighed det hurtigst målte batteri.",
-            "max_share": "Højeste effekt i watt, som dette batteri påtager sig i gruppen, i begge retninger. 0 = dets eget maksimum."
-          }
-        },
-        "reconfigure": {
-          "title": "Batteri under klyngen",
-          "description": "Fase, prioritet og det meste dette batteri må levere eller optage i gruppen.",
-          "data": {
-            "phase": "Fase",
-            "priority": "Prioritet",
-            "max_share": "Maksimal andel"
-          },
-          "data_description": {
-            "priority": "1 til 9. Den højeste er primary; ved lighed det hurtigst målte batteri.",
-            "max_share": "Højeste effekt i watt, som dette batteri påtager sig i gruppen, i begge retninger. 0 = dets eget maksimum."
-          }
-        }
-      },
-      "abort": {
-        "no_free_battery": "Alle batterier hører allerede til klyngen.",
-        "cluster_full": "Klyngen har allerede {max} batterier, det højeste antal.",
-        "reconfigure_successful": "Gemt."
       }
     }
   }

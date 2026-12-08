@@ -8,18 +8,17 @@ from homeassistant.components.switch import SwitchEntity, SwitchEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import ZendureApiError
-from .const import CONF_MODEL, DOMAIN, OPT_TAKE_PART
+from .const import CONF_MODEL, DOMAIN
 from .controller import ZendureController
 from .coordinator import ZendureCoordinator
 from .entity import controller_device_id, controller_device_name, ZendureEntity
 from .settings import ZendureSettings
 
 from homeassistant.const import Platform
-from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONTROLLER_MODEL, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
+from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONTROLLER_MODEL, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE
 from .price_entities import price_entities
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,16 +50,6 @@ async def async_setup_entry(
         return
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_PRICE:
         async_add_entities(price_entities(Platform.SWITCH, hass, entry))
-        return
-    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER:
-        from .cluster_entities import cluster_entities
-
-        async_add_entities(cluster_entities(Platform.SWITCH, hass, entry))
-        return
-    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL:
-        from .virtual.entities import virtual_entities
-
-        async_add_entities(virtual_entities(Platform.SWITCH, hass, entry))
         return
     coordinator: ZendureCoordinator = hass.data[DOMAIN][entry.entry_id]
     device_id = coordinator.device_id or entry.unique_id or entry.entry_id
@@ -98,18 +87,6 @@ async def _async_setup_controller(
     entities.append(
         ZendureTraceSwitch(coordinator, TRACE_SWITCH, ctrl_id, CONTROLLER_MODEL, runtime["controller"], device_name=ctrl_name)
     )
-    # Only on a battery under the battery cluster (v1.7.0); the entry
-    # is reloaded when it joins or leaves, so the switch comes and goes.
-    if runtime.get("take_part"):
-        entities.append(
-            ZendureSettingSwitch(coordinator, TAKE_PART_SWITCH, ctrl_id, CONTROLLER_MODEL, runtime["settings"], OPT_TAKE_PART, device_name=ctrl_name)
-        )
-    else:
-        # Left the cluster: the switch goes from the registry too.
-        registry = er.async_get(hass)
-        stale = registry.async_get_entity_id("switch", DOMAIN, f"{ctrl_id}_{TAKE_PART_SWITCH.key}")
-        if stale is not None:
-            registry.async_remove(stale)
 
     async_add_entities(entities)
 
@@ -150,15 +127,6 @@ class ZendureSwitch(ZendureEntity, SwitchEntity):
 # SOC protection was the only one until v1.7.5; since v1.7.6 it is a select
 # (select.py). Kept for a setting that is on or off.
 SETTING_SWITCHES: tuple[tuple[SwitchEntityDescription, str], ...] = ()
-
-
-# Off takes the battery out of the battery cluster's group for a while,
-# in standby, without deleting its subentry (v1.7.0).
-TAKE_PART_SWITCH = SwitchEntityDescription(
-    key="take_part",
-    name="Take part",
-    icon="mdi:battery-sync",
-)
 
 
 # ── Trace recording ──────────────────────────────────────────────────────

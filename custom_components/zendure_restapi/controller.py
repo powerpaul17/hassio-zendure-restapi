@@ -71,7 +71,6 @@ from homeassistant.util import dt as dt_util
 from .port import BatteryPort, BatteryWriteError
 from .const import (
     DOMAIN,
-    CLUSTER_KEY,
     PACK_PREFIX,
     PACK_STATE_CHARGING,
     AC_MODE_CHARGE,
@@ -88,7 +87,6 @@ from .const import (
     METER_SANE_LIMIT,
     METER_SOURCE_EXTERNAL,
     METER_SOURCE_ZENDURE,
-    MODE_FOLLOW,
     MODE_MANUAL,
     MODE_QUICK_CHARGE,
     MODE_QUICK_DISCHARGE,
@@ -121,7 +119,6 @@ from .trace import ZendureTrace
 # Names the controller module has always offered, kept for code and tests
 # that read them from here after the split (v1.8.8).
 from .const import (  # noqa: F401
-    OPT_CONCENTRATE_BELOW,
     OPT_MODE_THRESHOLD,
     OPT_SOC_PROTECTION,
     OPT_STOP_AFTER,
@@ -131,15 +128,9 @@ from .const import (  # noqa: F401
 )
 # The controller in parts (v1.8.8): the trim loop, SOC protection and low
 # demand live in their own modules as mixins of ZendureController.
-from .control_util import _as_int, _clamp, _today  # noqa: F401 - _as_int for member.py
+from .control_util import _as_int, _clamp, _today
 from .lowdemand import LowDemandMixin
-from .protection import (  # noqa: F401 - the SOC reads for member.py
-    ProtectionMixin,
-    _below_floor,
-    _refused,
-    _soc_bounds,
-    _soc_percent,
-)
+from .protection import ProtectionMixin, _refused
 from .trim import TrimMixin
 
 _LOGGER = logging.getLogger(__name__)
@@ -178,10 +169,9 @@ SMART_RESET_GRACE_S = 60
 # above zero that its standby stop has not cleared yet, by entry (v1.6.10).
 # Standby that is already the stored mode at startup writes nothing: a user who
 # only watches the battery, or set its limits by hand in standby, keeps them
-# across a restart or a reload. The one
-# exception is a reload right after this integration wrote a limit itself — a
-# battery leaving a cluster returns to its own standby while the cluster's
-# limit still runs — and that is what this set remembers. It lives as long as
+# across a restart or a reload. The one exception is a reload right after this
+# integration wrote a limit itself — and that is what this set remembers. It
+# lives as long as
 # the module: across a reload of the entry, not across a restart of Home
 # Assistant, after which nothing of ours can still be running in RAM that the
 # device did not report as a restart.
@@ -209,8 +199,6 @@ MEASURE_SAVE_EVERY = timedelta(minutes=5)
 # Where the controller currently steering on the grid is registered, in
 # hass.data[DOMAIN]. See ZendureController._claim_grid.
 GRID_OWNER_KEY = "_grid_owner"
-# What _claim_grid answers a battery outside the cluster (v1.7.0).
-CLUSTER_OWNER = "battery cluster"
 
 
 class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
@@ -263,8 +251,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     ) -> None:
         self.port = port
         self.settings = settings
-        # A clone in a virtual cluster (v1.7.1): its device is a model.
-        self.virtual = False
         self.state = ControllerState()
         self.meter: ZendureCoordinator | None = None
         self.external: ExternalMeter | None = None
@@ -348,17 +334,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Set once the entry unloads, so a claim it still holds lapses.
         self._unloaded = False
         self._aside_logged = False
-
-        # ── Battery cluster (v1.7.0) ─────────────────────────────
-        # As a secondary the battery holds the limit the cluster gives it
-        # (`follow` mode). As the primary it runs the loop below unchanged; the
-        # one thing it asks first is whether secondaries still run the other
-        # way, through `start_check`, and it says so in `waiting_for` until
-        # they have stopped.
-        self.follow_direction = "none"
-        self.follow_limit = 0
-        self.waiting_for = "none"
-        self.start_check: Any = None
 
         # ── Rest state ───────────────────────────────────────────────
         # When this controller has both of its own limits at zero across two
@@ -689,8 +664,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._set_state("waiting", "no device data")
             return
 
-        # Set again below on every cycle in which the primary still waits.
-        self.waiting_for = "none"
         mode = self.settings.get(OPT_OPERATION_MODE)
         if mode not in SMART_MODES:
             self._release_grid()
@@ -736,8 +709,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             await self._apply_quick(data, charging=False)
         elif mode in SMART_MODES:
             await self._apply_smart(data, mode)
-        elif mode == MODE_FOLLOW:
-            await self._apply_follow(data)
         else:
             self._set_state("idle", f"unknown mode {mode}")
 
@@ -821,8 +792,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if not self._standby_sent:
             # When this controller set a limit, the stop is sent even if the
             # last poll already reads 0: a limit written moments ago may not be
-            # reported yet, and skipping the stop as a no-op leaves it running
-            # (a primary leaving the group right after it started, v1.7.0).
+            # reported yet, and skipping the stop as a no-op leaves it running.
             await self._write_many(
                 [("inputLimit", 0), ("outputLimit", 0), ("smartMode", 0)], data, force=self._owns_limits
             )
@@ -879,43 +849,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             f"{'charging' if charging else 'discharging'} at maximum{_refused(data, charging)}",
             target=cap,
             direction="charge" if charging else "discharge",
-        )
-
-    async def _apply_follow(self, data: dict[str, Any]) -> None:
-        """Hold the limit the battery cluster gives this battery (v1.7.0).
-
-        A secondary writes nothing of its own: no meter, no trim, no threshold.
-        The primary's loop sees each step it makes as a step in the house load.
-        The direction change delay still applies, and the device's own SOC
-        bounds are respected the way the smart modes respect them.
-        """
-        # The status says "the cluster", whichever it is; coordinated_by names it (v1.7.2).
-        group = "the cluster"
-        direction, limit = self.follow_direction, int(self.follow_limit)
-        charging = direction == "charge"
-        full, empty = self._bounds(data)
-        closed = (charging and full) or (direction == "discharge" and empty)
-        if direction not in ("charge", "discharge") or limit <= 0 or closed:
-            await self._write_many(self._rest_limits(data), data)
-            self._owns_limits = False
-            self._last_direction = "none"
-            reason = f"held at 0 W by {group}"
-            if closed:
-                reason = f"{self._blocked(direction)}, held at 0 W"
-            self._set_state("secondary", reason)
-            return
-        if await self._reverse_guard(data, direction):
-            return
-        target = int(_clamp(limit, 0, self._cap(data, charging)))
-        await self._write_direction(
-            data, AC_MODE_CHARGE if charging else AC_MODE_DISCHARGE, target
-        )
-        self._last_direction = direction
-        self._set_state(
-            "secondary",
-            f"{direction} at {target} W as given by {group}",
-            target=target,
-            direction=direction,
         )
 
     async def _apply_smart(self, data: dict[str, Any], mode: str) -> None:
@@ -1167,22 +1100,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         deliberately not attempted here: it changes the loop, and no
         installation with two devices has been measured.
         """
-        # A clone of a virtual cluster steers on its virtual P1: it neither holds
-        # nor contests the real grid, so the real battery is never blocked (v1.7.1).
-        if self.virtual:
-            return None
         store = self.port.hass.data.setdefault(DOMAIN, {})
-        # With a battery cluster set up, its primary holds the grid and a
-        # battery outside it stands aside, whoever came first (v1.7.0).
-        # Only while the group steers: with no battery taking part, or the
-        # group in standby or a quick mode, a battery outside it steers on its
-        # own as before.
-        if getattr(self.settings, "coordinated", False):
-            store[GRID_OWNER_KEY] = self
-            return None
-        cluster = store.get(store.get(CLUSTER_KEY) or "")
-        if cluster is not None and getattr(cluster, "steers", False):
-            return CLUSTER_OWNER
         owner = store.get(GRID_OWNER_KEY)
         if owner is not None and owner is not self and owner._holds_grid():
             return owner
@@ -1201,24 +1119,15 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if store.get(GRID_OWNER_KEY) is self:
             store.pop(GRID_OWNER_KEY, None)
 
-    async def _stand_aside(self, data: dict[str, Any], other: "ZendureController | str") -> None:
+    async def _stand_aside(self, data: dict[str, Any], other: "ZendureController") -> None:
         """Stop this battery while another one steers on the grid."""
         await self._write_many([("inputLimit", 0), ("outputLimit", 0)], data)
         self._owns_limits = False
         self._last_direction = "none"
         self._pending = 0.0
         self._prev_grid = None
-        if isinstance(other, str):
-            reason = (
-                "the battery cluster steers on the grid; add this battery to it "
-                "or choose a mode that is not smart"
-            )
-        else:
-            name = other.port.device_id or "another battery"
-            reason = (
-                f"{name} already steers on the grid; smart modes run on one battery "
-                "at a time — a battery cluster lets up to four steer together"
-            )
+        name = other.port.device_id or "another battery"
+        reason = f"{name} already steers on the grid; smart modes run on one battery at a time"
         if not self._aside_logged:
             _LOGGER.warning("Smart mode refused: %s", reason)
             self._aside_logged = True
@@ -1386,13 +1295,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Whether this is a genuine direction change is a property of the
         # device, not of what this controller remembers doing.
         starting = self._device_direction(data) != direction
-
-        # Primary of a battery cluster: secondaries that still run the other
-        # way stop first, or the primary would start against them (v1.7.0).
-        if starting and self.start_check is not None and self.start_check(direction):
-            self.waiting_for = direction
-            self._set_state("waiting", f"secondaries still run, waiting before {direction}")
-            return
 
         if starting and not idle:
             # A direction change while the battery is still moving power would
@@ -1831,7 +1733,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # fail-safe fires, the difference between them is the evidence for why.
         grid = self._meter_power()
         pack, pack_state = self._pack_power(data)
-        coordinated = bool(getattr(self.settings, "coordinated", False))
 
         await self.trace.async_sample({
             "ts": dt_util.now().isoformat(timespec="milliseconds"),
@@ -1864,9 +1765,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                 self.external.recent_power(METER_FALLBACK_AGE)
                 if self.external is not None else None
             ),
-            # In a cluster only (v1.7.5): the role and the limit it gave.
-            "role": (getattr(self.settings, "role", None) or "") if coordinated else "",
-            "cluster_limit_w": int(self.follow_limit) if coordinated else "",
         })
 
     def _pack_power(self, data: dict[str, Any]) -> tuple[int | str, int | str]:
@@ -2350,9 +2248,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                     dt_util.utcnow(), key, written, self._meter_reading()[0]
                 )
                 # A limit above zero arms the standby stop again. The mode loop
-                # does that too, but the trim loop can write between two polls:
-                # a primary that starts on a meter sample and leaves the group
-                # before the next poll would otherwise keep its limit (v1.7.0).
+                # does that too, but the trim loop can write between two polls.
                 if written > 0:
                     self._standby_sent = False
                     _OPEN_LIMITS.add(self._stop_key())
@@ -2410,17 +2306,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # SOC protection with Price Control waits for a cheaper quarter (v1.7.6).
             "soc_protection_waits": self.protect_note,
         }
-        # A copy of a Virtual cluster has no entities for Skipped peaks and
-        # Relay switches; its status carries them instead (v1.7.5).
-        if self.virtual:
-            self.state.attributes.update(self.measure.switching_summary(_today(dt_util.utcnow())))
-        # Battery cluster (v1.7.0): only while the battery takes part.
-        role = getattr(self.settings, "role", None)
-        if role is not None and getattr(self.settings, "group", None) is not None:
-            self.state.attributes["coordinated_by"] = self.settings.group_name
-            self.state.attributes["role"] = role
-            if role == "secondary":
-                self.state.attributes["follow_limit"] = self.follow_limit
 
         # One line per decision. The status sensor shows the outcome; this shows
         # the reasoning that led there, which is what you need when a mode does

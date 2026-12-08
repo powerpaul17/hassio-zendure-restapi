@@ -237,16 +237,13 @@ OPT_DISCHARGE_BUFFER = "discharge_buffer"
 # SOC protection (v1.7.6: a choice, until v1.7.5 a switch on or off):
 # off; direct, at once; or price_control, in the cheapest period within
 # SOC_PROTECT_WINDOW_H from the prices of the battery's Price Control entry,
-# directly without them. A cluster offers the same three since v1.8.1, with
-# the prices of the cluster's own Price Control (until v1.8.0 off and direct).
-# A stored True or False of the switch reads as direct or off
-# (soc_protection_choice).
+# directly without them. A stored True or False of the switch reads as direct
+# or off (soc_protection_choice).
 OPT_SOC_PROTECTION = "soc_protection"
 SOC_PROTECT_OFF = "off"
 SOC_PROTECT_DIRECT = "direct"
 SOC_PROTECT_PRICE = "price_control"
 SOC_PROTECT_MODES = (SOC_PROTECT_OFF, SOC_PROTECT_DIRECT, SOC_PROTECT_PRICE)
-CLUSTER_SOC_PROTECT_MODES = SOC_PROTECT_MODES
 
 
 def soc_protection_choice(value: object) -> str:
@@ -273,13 +270,10 @@ OPT_DASHBOARD_OFFERED = "dashboard_offered"
 # that address when a second battery is added, only its title changes.
 OPT_DASHBOARD_URL = "dashboard_url"
 # A one-off request to replace the existing dashboard with a fresh one (v1.6.6);
-# the tick reads *Rebuild dashboard* on a battery as on a cluster since v1.7.4.
+# the tick reads *Rebuild dashboard* on a battery since v1.7.4.
 # The user's own edits to it are lost; the options say so.
 OPT_REBUILD_DASHBOARD = "rebuild_dashboard"
-# Reset the copies of a Virtual cluster from its options (v1.7.3); not stored.
-OPT_RESET_COPIES = "reset_copies"
-# Every setting of a Virtual cluster back to its default, from its options (v1.7.3);
-# on a battery its controller settings (v1.7.4). Not stored.
+# Every controller setting back to its default, from its options (v1.7.4). Not stored.
 OPT_RESET_SETTINGS = "reset_settings"
 # Solar from outside the device, for the dashboard only (v1.6.6): a smart plug
 # on a micro inverter, a second inverter. Control needs none of it, the grid
@@ -312,9 +306,6 @@ DEVICE_OPTION_KEYS = frozenset({
 # the only one that does.
 DEVICE_TYPE_PRICE = "price_control"
 CONF_BATTERY_ENTRY = "battery_entry"
-# Set once a Price Control of a cluster has offered the rebuild of the cluster
-# dashboard, so a restart does not offer it again (v1.8.0).
-PRICE_DASHBOARD_NOTED = "cluster_dashboard_noted"
 # Our own steering, not a Zendure product: no Zendure in the name.
 PRICE_DEVICE_NAME = "Price Control"
 PRICE_MODEL = "Dynamic tariffs"
@@ -350,15 +341,12 @@ PRICE_STATUS_CHEAP = "cheap"
 PRICE_STATUS_BETWEEN = "between"
 PRICE_STATUS_EXPENSIVE = "expensive"
 PRICE_STATUS_NO_PLAN = "no_plan"
-# The battery belongs to a battery cluster (v1.7.0): price control writes
-# nothing, the group's Operation mode is set on the cluster.
-PRICE_STATUS_PAUSED = "paused"
 # Fixed tariff (v1.8.2): between sunrise and sunset, each with its offset, or not.
 PRICE_STATUS_SUN_UP = "sun_up"
 PRICE_STATUS_SUN_DOWN = "sun_down"
 PRICE_STATUSES = (
     PRICE_STATUS_OFF, PRICE_STATUS_NO_PRICE, PRICE_STATUS_NO_PLAN, PRICE_STATUS_CHEAP,
-    PRICE_STATUS_BETWEEN, PRICE_STATUS_EXPENSIVE, PRICE_STATUS_PAUSED,
+    PRICE_STATUS_BETWEEN, PRICE_STATUS_EXPENSIVE,
     PRICE_STATUS_SUN_UP, PRICE_STATUS_SUN_DOWN,
 )
 SIGNAL_PRICE_CHANGED = f"{DOMAIN}_price_changed_{{}}"
@@ -433,110 +421,6 @@ RETIRED_EXTERNAL_ENTITIES: tuple[tuple[str, str], ...] = (("sensor", "telegram_a
 RETIRED_PRICE_ENTITIES: tuple[tuple[str, str], ...] = (
     ("select", "net_metering_mode"),    # v1.6.0; replaced by In-between mode in v1.6.1
 )
-
-# ── Battery cluster (v1.7.0) ─────────────────────────────────────────
-# Up to six batteries, on any phase, holding the grid of the whole
-# connection at zero together (v1.7.2: the phase is a label, several batteries
-# may share one; the group regulates the total, not a phase): one is primary with the loop of a single battery,
-# the others are secondary with fixed limits. An entry of its own with a subentry per
-# battery; the logic lives in cluster/, the Zendure side in member.py.
-DEVICE_TYPE_CLUSTER = "cluster"
-CLUSTER_DEVICE_NAME = "Battery cluster"
-CLUSTER_MODEL = "Battery cluster"
-CLUSTER_UNIQUE_ID = "battery_cluster"
-SUBENTRY_BATTERY = "battery"
-CONF_PHASE = "phase"
-CONF_PRIORITY = "priority"
-CONF_MAX_SHARE = "max_share"
-# Option values are lower case (a translation key); shown as L1, L2, L3.
-# A label only: no decision uses it, and several batteries may share one.
-PHASES = ("l1", "l2", "l3")
-# The most batteries one cluster takes (v1.7.2: four; v1.7.3: six). Until
-# v1.7.1 one per phase, so three; the distribution itself works for any number.
-# Six at 3 kW is 18 kW, more than a 3 x 25 A connection carries: the load per
-# phase and group is the installation's to keep, not the cluster's.
-MAX_MEMBERS = 6
-DEFAULT_PRIORITY = 5
-OPT_CONCENTRATE_BELOW = "concentrate_below"
-OPT_REDISTRIBUTE = "redistribute_every"
-# SoC balance (v1.8.5), percentage points: at the start of a direction the
-# battery with the most energy for it becomes primary when it leads by more.
-OPT_SOC_BALANCE = "soc_balance"
-# On a battery: off takes it out of the group for a while, without deleting
-# its subentry. Only while the battery belongs to a cluster.
-OPT_TAKE_PART = "take_part"
-# Modes the group offers: the battery's own, less manual.
-CLUSTER_MODES = (
-    MODE_STANDBY,
-    MODE_SMART_MATCHING,
-    MODE_SMART_DISCHARGE,
-    MODE_SMART_CHARGE,
-    MODE_QUICK_CHARGE,
-    MODE_QUICK_DISCHARGE,
-)
-# What a secondary battery runs: hold the limit the cluster gives it.
-# Internal, never offered on a select.
-MODE_FOLLOW = "follow"
-# Shown on a battery's Operation mode while the cluster steers it.
-MODE_COORDINATED = "coordinated"
-CLUSTER_STATUSES = (
-    "standby", "idle", "regulating", "concentrated", "reversing", "quick", "meter_stale",
-    "protecting",
-)
-SIGNAL_CLUSTER = f"{DOMAIN}_cluster_update"
-# Where the cluster entry sits in hass.data[DOMAIN] while it is set up.
-CLUSTER_KEY = "_cluster"
-# Settings of a member that come from the cluster while it takes part.
-COORDINATED_KEYS = frozenset({
-    "charge_buffer", "discharge_buffer", "start_charge_at", "start_discharge_at",
-    "stop_charge_below", "stop_discharge_below", "stop_after", "start_after",
-    # v1.8.3: Raise after, as Start after, from the cluster while a battery takes part.
-    "raise_after",
-    "meter_source", "external_meter",
-})
-
-# ── Virtual cluster (v1.7.1) ───────────────────────────────────────────────
-# A copy of an existing battery, up to three times, under a cluster of
-# its own with a virtual P1: house load x Load factor - what the clones
-# deliver. Writes nothing to the real battery and does not claim the grid.
-# The model lives in virtual/ (virtual/ until v1.7.4).
-DEVICE_TYPE_VIRTUAL = "virtual_cluster"
-VIRTUAL_DEVICE_NAME = "Virtual cluster"
-VIRTUAL_MODEL = "Virtual cluster (simulated)"
-VIRTUAL_UNIQUE_ID = "virtual_cluster"
-CONF_SOURCE_BATTERY = "source_battery"
-OPT_CLONES = "clones"
-# The copies' state across a restart (v1.8.2): SoC and stop memory, kept in the options like every setting.
-OPT_VIRTUAL_STATE = "virtual_state"
-OPT_LOAD_FACTOR = "load_factor"
-# Copy 1 has them too since v1.7.2, at 0 by default: it is the twin of the real
-# battery until they are changed.
-OPT_SOC_OFFSET_1 = "soc_offset_1"
-OPT_SOC_OFFSET_2 = "soc_offset_2"
-OPT_SOC_OFFSET_3 = "soc_offset_3"
-# Extra response time of the clones, on top of the measured 1.8 s (v1.7.1).
-OPT_RESPONSE_OFFSET_1 = "response_offset_1"
-OPT_RESPONSE_OFFSET_2 = "response_offset_2"
-OPT_RESPONSE_OFFSET_3 = "response_offset_3"
-# Max share per clone, as a battery under a real cluster has it: the most it
-# gives or takes in the group, 0 = its own maximum (v1.7.2).
-OPT_MAX_SHARE_CLONES = ("max_share_clone_1", "max_share_clone_2", "max_share_clone_3")
-MAX_SHARE_LIMIT = 5000
-# Follow the Operation mode of the real battery, and so its planner.
-MODE_FOLLOW_SOURCE = "follow_source"
-VIRTUAL_MODES = (*CLUSTER_MODES, MODE_FOLLOW_SOURCE)
-VIRTUAL_DEFAULTS = {
-    OPT_CLONES: 3,
-    OPT_LOAD_FACTOR: 1.0,
-    OPT_SOC_OFFSET_1: 0,
-    OPT_RESPONSE_OFFSET_1: 0.0,
-    OPT_SOC_OFFSET_2: -20,
-    OPT_SOC_OFFSET_3: 15,
-    OPT_RESPONSE_OFFSET_2: 1.0,
-    OPT_RESPONSE_OFFSET_3: 3.0,
-    **{key: 0 for key in OPT_MAX_SHARE_CLONES},
-}
-MAX_CLONES = 3
 
 # ── Price control: the day plan (v1.6.0) ─────────────────────────────────
 # A second way to decide, next to a cheap and an expensive price: a plan over
@@ -630,8 +514,7 @@ DEFAULTS = {
     # the docs advise 80 W for charging there.
     # Start after 30 s lets the short peaks of a kettle tap or a compressor
     # (about 10 s) pass to the grid with room to spare; the battery needs 6-15 s
-    # to wake anyway. A cluster has the same defaults: below Concentrate below
-    # only its primary works, and that is one battery.
+    # to wake anyway.
     OPT_STOP_CHARGE_BELOW: 50,          # W, 0 = off
     OPT_STOP_DISCHARGE_BELOW: 50,       # W, 0 = off
     OPT_STOP_AFTER: 30,                 # s under the stop limit before stopping
@@ -699,15 +582,8 @@ DEFAULTS = {
     OPT_SUNSET_MODE: MODE_SMART_MATCHING,
     OPT_SUNRISE_OFFSET: 60,             # min
     OPT_SUNSET_OFFSET: -30,             # min
-    # Battery cluster (v1.7.0)
-    OPT_CONCENTRATE_BELOW: 300,         # W, below this one battery works alone
-    OPT_REDISTRIBUTE: 30,               # s between two splits over the secondaries
-    OPT_SOC_BALANCE: 15,                # points of SoC; 0 = the choice of v1.8.4
-    OPT_TAKE_PART: True,
     # Standby notification ignored on this battery (v1.8.10, OPT_STALE_IGNORED)
     "stale_limit_ignored": False,
-    # Virtual cluster (v1.7.1)
-    **VIRTUAL_DEFAULTS,
 }
 
 # The controller settings *Reset settings* takes back to their defaults on a
@@ -720,11 +596,6 @@ BATTERY_RESET_KEYS = (
     OPT_RAISE_AFTER, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER, OPT_MODE_THRESHOLD, OPT_TRIM_THRESHOLD,
     OPT_TRIM_FACTOR, OPT_DIRECTION_DELAY,
 )
-
-# Defaults of a battery cluster and a Virtual cluster that differ from a
-# battery's. None since v1.7.4: a cluster at low demand is its primary
-# alone, so it stops as a battery does. Kept for a setting that needs its own.
-CLUSTER_DEFAULTS: dict = {}
 
 # ── Controller tuning ────────────────────────────────────────────────────
 # The first step is deliberately undershot: the device's actual response is

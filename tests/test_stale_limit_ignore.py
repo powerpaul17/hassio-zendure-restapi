@@ -110,8 +110,8 @@ def test_stop_once_still_stops_once(monkeypatch, issues):
     assert OPT_STALE_IGNORED not in c.settings.values
 
 
-def test_a_battery_in_a_cluster_writes_its_own_setting():
-    """Through the view of a battery that takes part, the battery's own settings are written."""
+def test_a_battery_writes_its_own_setting():
+    """Through the view, the battery's own settings are written."""
     own = FakeSettings()
     view = SettingsView(own)
     c = _battery(view)
@@ -227,9 +227,3 @@ def test_every_language_explains_on_one_screen():
         text = step["confirm"]["description"]
         for key in ("{device}", "{input}", "{output}", "Operation mode"):
             assert key in text, (path.name, key)
-
-
-def test_the_default_belongs_to_a_battery_not_to_a_virtual_cluster():
-    from custom_components.zendure_restapi.const import VIRTUAL_DEFAULTS
-    assert DEFAULTS[OPT_STALE_IGNORED] is False
-    assert OPT_STALE_IGNORED not in VIRTUAL_DEFAULTS

@@ -42,11 +42,3 @@ def test_55_w_on_a_50_w_limit_no_longer_starts(monkeypatch):
     assert run(c._hold_start(55, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
     assert "under the start threshold 70 W" in c._set_state.call_args.args[1]
     assert run(c._hold_start(75, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
-
-
-def test_in_a_cluster_the_gap_follows_the_capped_limit(monkeypatch):
-    from .test_stop_below import Settings
-
-    group = Settings(**{C.OPT_CONCENTRATE_BELOW: 200})
-    c, _ = controller(monkeypatch, coordinated=True, group=group, **{C.OPT_STOP_DISCHARGE_BELOW: 250})
-    assert c._start_threshold(False, 5) == 240

@@ -9,9 +9,7 @@
           "external_meter": "Externí elektroměr přes IP — nejrychlejší (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM)",
           "ha_meter": "Externí elektroměr z Home Assistant (Shelly, DSMR, SMA, Huawei, …)",
           "price_control": "Řízení podle ceny — nabíjet, když je elektřina levná, vybíjet, když je drahá (Nord Pool, EPEX Spot, Zonneplan, …)",
-          "controller": "Regulation — steer a battery automatically (add after the battery itself)",
-          "battery_cluster": "Bateriový cluster — až šest baterií, na libovolné fázi, jako jeden systém",
-          "virtual_cluster": "Virtual cluster (simulated) — copies of a battery under a cluster, writing nothing real"
+          "controller": "Regulation — steer a battery automatically (add after the battery itself)"
         }
       },
       "zendure": {
@@ -101,20 +99,6 @@
         "data": {
           "export_positive": "Elektroměr ukazuje dodávku kladně (obrátit znaménko)"
         }
-      },
-      "battery_cluster": {
-        "title": "Bateriový cluster",
-        "description": "U každé zapojené baterie zadejte fázi, ke které je připojena: více baterií smí sdílet jednu fázi, celkem až {max} baterie. Zvolte *neúčastní se*, chcete-li baterii vynechat. Buffery, prahy spuštění a měřič se převezmou z první baterie; skupina začíná v pohotovosti. Baterie lze později pod clusterem přidávat, měnit nebo odebírat."
-      },
-      "virtual_cluster": {
-        "title": "Virtual cluster (simulated)",
-        "description": "Up to three copies of one of your batteries under a cluster of their own, with a virtual P1: the house load times the Load factor, minus what the copies deliver. Nothing is written to the real battery and the grid is not claimed; the test costs only computing power. Copies, Load factor and Reset are entities of the Virtual cluster; Max share, SoC offset and Extra response time are entities of each copy.",
-        "data": {
-          "source_battery": "Battery to copy"
-        },
-        "data_description": {
-          "source_battery": "The copies take its model, maxima, SOC limits and tuning; the first copy starts on its state of charge."
-        }
       }
     },
     "error": {
@@ -124,9 +108,7 @@
       "homewizard_api_off": "Elektroměr neodpovídá. Zapněte místní API v aplikaci HomeWizard Energy a zkuste to znovu.",
       "not_a_power_sensor": "Tento senzor teď nemá hodnotu výkonu (jednotka W nebo kW, číselný stav).",
       "same_entity": "Senzor dodávky musí být jiný než senzor výkonu.",
-      "no_power_total": "Žádný senzor výkonu tohoto zařízení nedává součet sítě. Zvolte pak senzory ručně.",
-      "no_member": "Zvolte fázi alespoň pro jednu baterii.",
-      "too_many_batteries": "Více než {max} baterie: cluster bere nejvýše {max}."
+      "no_power_total": "Žádný senzor výkonu tohoto zařízení nedává součet sítě. Zvolte pak senzory ručně."
     },
     "abort": {
       "already_configured": "Toto zařízení je již nastaveno.",
@@ -134,8 +116,7 @@
       "no_identity": "Zařízení odpovědělo, ale neuvedlo sériové číslo ani ID zařízení.",
       "wrong_meter_type": "Adresa odpovídá, ale ne jako tento typ elektroměru. Zkontrolujte typ elektroměru.",
       "not_a_p1_meter": "Toto zařízení HomeWizard není elektroměr P1.",
-      "no_battery": "Nejprve přidejte baterii Zendure.",
-      "cluster_exclusive": "A battery cluster and a Virtual cluster exclude each other. Delete the other one first."
+      "no_battery": "Nejprve přidejte baterii Zendure."
     }
   },
   "options": {
@@ -186,27 +167,6 @@
         "description": "**{device}** — čistý výkon sítě, odběr kladně:\n\n{sensors}\n\nNyní: **{reading}**. Se sluncem na panelech a malou spotřebou v domě by to měla být dodávka do sítě. Jsou-li odběr a dodávka obráceně, zaškrtněte políčko.",
         "data": {
           "export_positive": "Elektroměr ukazuje dodávku kladně (obrátit znaménko)"
-        }
-      },
-      "cluster": {
-        "title": "Bateriový cluster",
-        "description": "Provozní režim, buffery, prahy a zdroj měřiče jsou entity clusteru. Baterie jsou jeho podpoložky.",
-        "data": {
-          "external_meter": "Externí měřič",
-          "rebuild_dashboard": "Znovu sestavit nástěnku (vaše úpravy se ztratí)"
-        }
-      },
-      "virtual": {
-        "title": "Virtual cluster",
-        "description": "Copies, offsets, Max share and the group settings are entities of the Virtual cluster and its copies.",
-        "data": {
-          "reset_copies": "Resetovat kopie: každá kopie se zastaví a znovu spustí kolem stavu nabití vaší baterie",
-          "reset_settings": "Reset settings: every setting of the Virtual cluster and its copies back to its default",
-          "rebuild_dashboard": "Znovu sestavit nástěnku (vaše úpravy se ztratí)"
-        },
-        "data_description": {
-          "reset_copies": "The copies stop, both limits go to 0, and each starts again at your battery's state of charge plus its SoC offset.",
-          "reset_settings": "Každé nastavení Virtual cluster a jeho kopií se vrátí na výchozí hodnotu (viz dokumentace). Kopie běží dál; zaškrtněte také Resetovat kopie, aby se spustily s novými odchylkami. Vaše vlastní baterie a Price Control zůstávají beze změny."
         }
       }
     },
@@ -711,42 +671,11 @@
       "usage_profile": {
         "name": "Profil využití"
       },
-      "group_power": {
-        "name": "Výkon baterie"
-      },
-      "group_state_of_charge": {
-        "name": "Stav nabití"
-      },
-      "members": {
-        "name": "Zapojené baterie"
-      },
-      "virtual_p1_power": {
-        "name": "Grid power"
-      },
-      "virtual_p1_house_load": {
-        "name": "House load"
-      },
-      "virtual_p1_real_grid": {
-        "name": "Real grid power"
-      },
       "input_limit": {
         "name": "Charge limit"
       },
       "output_limit": {
         "name": "Discharge limit"
-      },
-      "cluster_status": {
-        "name": "Stav",
-        "state": {
-          "standby": "Pohotovost",
-          "idle": "Nečinný",
-          "regulating": "Reguluje",
-          "concentrated": "Jedna baterie",
-          "reversing": "Změna směru",
-          "quick": "Plný výkon",
-          "meter_stale": "Žádný údaj měřiče",
-          "protecting": "Ochrana"
-        }
       }
     },
     "binary_sensor": {
@@ -951,17 +880,6 @@
       },
       "trace_recording": {
         "name": "Záznam trasování"
-      },
-      "take_part": {
-        "name": "Účastnit se"
-      }
-    },
-    "button": {
-      "reset": {
-        "name": "Reset"
-      },
-      "rebuild_dashboard": {
-        "name": "Znovu sestavit nástěnku"
       }
     }
   },
@@ -971,14 +889,6 @@
         "spot_vat": "Spotová cena s DPH",
         "spot": "Spotová cena bez DPH",
         "import_price": "Nákupní cena (celý tarif)"
-      }
-    },
-    "phase": {
-      "options": {
-        "none": "Neúčastní se",
-        "l1": "L1",
-        "l2": "L2",
-        "l3": "L3"
       }
     }
   },
@@ -1012,48 +922,6 @@
             "description": "Operation mode je v pohotovosti, ale {device} drží nabíjení {input} W, vybíjení {output} W, nastavené něčím jiným než touto integrací: jinou automatizací, aplikací Zendure, správcem v zařízení nebo jiným Home Assistantem. V pohotovosti tato integrace nenastavuje vlastní limity: přepnutí do pohotovosti pošle jedno zastavení a start Home Assistantu v pohotovosti nezapíše nic. Baterie si tedy drží limit, který dostala. Chcete-li baterii zastavit, zvolte sami znovu pohotovost nebo jiný Operation mode. Tlačítko níže baterii nic neposílá; jen skryje toto oznámení, dokud baterie zůstává v pohotovosti, například na druhém Home Assistantu. Vrátí-li se limit, řídí ještě něco jiného: viz dokumentace o druhém regulátoru."
           }
         }
-      }
-    }
-  },
-  "config_subentries": {
-    "battery": {
-      "entry_type": "Baterie",
-      "initiate_flow": {
-        "user": "Přidat baterii"
-      },
-      "step": {
-        "user": {
-          "title": "Přidat baterii",
-          "description": "Baterie této integrace, která ještě nepatří ke clusteru. Více baterií smí sdílet jednu fázi.",
-          "data": {
-            "battery_entry": "Baterie",
-            "phase": "Fáze",
-            "priority": "Priorita",
-            "max_share": "Maximální podíl"
-          },
-          "data_description": {
-            "priority": "1 až 9. Nejvyšší je primary; při shodě nejrychlejší naměřená baterie.",
-            "max_share": "Nejvyšší výkon ve wattech, který tato baterie ve skupině převezme, v obou směrech. 0 = její vlastní maximum."
-          }
-        },
-        "reconfigure": {
-          "title": "Baterie pod clusterem",
-          "description": "Fáze, priorita a nejvíce, co tato baterie smí ve skupině dodat nebo odebrat.",
-          "data": {
-            "phase": "Fáze",
-            "priority": "Priorita",
-            "max_share": "Maximální podíl"
-          },
-          "data_description": {
-            "priority": "1 až 9. Nejvyšší je primary; při shodě nejrychlejší naměřená baterie.",
-            "max_share": "Nejvyšší výkon ve wattech, který tato baterie ve skupině převezme, v obou směrech. 0 = její vlastní maximum."
-          }
-        }
-      },
-      "abort": {
-        "no_free_battery": "Všechny baterie už patří ke clusteru.",
-        "cluster_full": "Cluster už má {max} baterie, nejvíce, kolik bere.",
-        "reconfigure_successful": "Uloženo."
       }
     }
   }

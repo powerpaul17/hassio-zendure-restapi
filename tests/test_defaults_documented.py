@@ -83,6 +83,6 @@ def test_the_reset_texts_name_no_numbers():
     package = Path(__file__).resolve().parent.parent / "custom_components" / "zendure_restapi"
     for path in [package / "strings.json", *sorted((package / "translations").glob("*.json"))]:
         steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
-        for step in ("init", "virtual"):
+        for step in ("init",):
             text = steps[step]["data_description"]["reset_settings"]
             assert not re.search(r"\d+ ?(?:W|s|%)\b", text), f"{path.name} {step}"

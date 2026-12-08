@@ -14,17 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import (
-    CLUSTER_DEFAULTS,
-    CONF_DEVICE_TYPE,
-    COORDINATED_KEYS,
     DEFAULTS,
-    DEVICE_TYPE_CLUSTER,
-    DEVICE_TYPE_VIRTUAL,
-    MODE_FOLLOW,
-    MODE_QUICK_CHARGE,
-    MODE_STANDBY,
-    OPT_MAX_CHARGE_POWER,
-    OPT_MAX_DISCHARGE_POWER,
     METER_SOURCES,
     OPERATION_MODES,
     OPT_METER_SOURCE,
@@ -84,10 +74,7 @@ class ZendureSettings:
         return value
 
     def default(self, key: str) -> Any:
-        """The default of a setting for this entry: a cluster has a few of its own (v1.7.4)."""
-        data = getattr(self._entry, "data", None) or {}
-        if key in CLUSTER_DEFAULTS and data.get(CONF_DEVICE_TYPE) in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL):
-            return CLUSTER_DEFAULTS[key]
+        """The default of a setting for this entry."""
         return DEFAULTS[key]
 
     def get_float(self, key: str) -> float:
@@ -128,59 +115,13 @@ class ZendureSettings:
         _LOGGER.debug("Settings %s", changed)
 
 
-# Roles a battery can be given by the battery cluster (v1.7.0); the names
-# match cluster/contract.py, which must not be imported from here.
-ROLE_PRIMARY = "primary"
-ROLE_SECONDARY = "secondary"
-ROLE_QUICK = "quick"
-ROLE_STANDBY = "standby"
-ROLE_PROTECT = "protect"
-
-
 class SettingsView:
-    """What the controller reads: its own settings, or the group's (v1.7.0).
-
-    Outside a battery cluster this is the battery's own settings and
-    nothing else, so a single battery behaves exactly as in v1.6.5. While a
-    battery takes part, the cluster sets `group` and `role`:
-
-    * the Operation mode follows the role — the group's mode for the primary
-      and in the quick modes, `follow` for a secondary, `standby` otherwise;
-    * buffers, start thresholds and the meter come from the cluster, so
-      the primary steers on the group's settings;
-    * Max charge/discharge power are capped at the battery's Max share.
-
-    Writes always go to the battery's own settings: the cluster's are set
-    on its own entities.
-    """
+    """What the controller reads: the battery's own settings."""
 
     def __init__(self, own: ZendureSettings) -> None:
         self.own = own
-        self.group: ZendureSettings | None = None
-        self.group_name: str | None = None
-        self.role: str | None = None
-        self.max_share = 0
-
-    @property
-    def coordinated(self) -> bool:
-        return self.group is not None and self.role is not None
 
     def get(self, key: str) -> Any:
-        if self.coordinated:
-            if key == OPT_OPERATION_MODE:
-                if self.role in (ROLE_PRIMARY, ROLE_QUICK):
-                    return self.group.get(OPT_OPERATION_MODE)
-                if self.role == ROLE_SECONDARY:
-                    return MODE_FOLLOW
-                if self.role == ROLE_PROTECT:
-                    # The controller charges before it reads the mode (v1.7.6);
-                    # quick_charge keeps every other path in line with that.
-                    return MODE_QUICK_CHARGE
-                return MODE_STANDBY
-            if key in COORDINATED_KEYS:
-                return self.group.get(key)
-            if key in (OPT_MAX_CHARGE_POWER, OPT_MAX_DISCHARGE_POWER) and self.max_share > 0:
-                return min(self.own.get_int(key), self.max_share)
         return self.own.get(key)
 
     def get_float(self, key: str) -> float:

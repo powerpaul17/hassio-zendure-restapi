@@ -10,15 +10,12 @@ quarter of the price list. The option is called just "Price Control".
 """
 
 import json
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 from custom_components.zendure_restapi import controller as CT
 from custom_components.zendure_restapi import pricecontrol as P
-from custom_components.zendure_restapi.cluster.contract import solar_wait
-from custom_components.zendure_restapi.cluster.group import Distributor
 from custom_components.zendure_restapi.const import (
     DECISION_BANDS,
     DECISION_TARIFF,
@@ -30,8 +27,7 @@ from custom_components.zendure_restapi.const import (
 )
 from custom_components.zendure_restapi.controller import ZendureController
 from custom_components.zendure_restapi.pricecontrol import PriceControl
-
-from .test_cluster_protect import SETTINGS, reading
+from custom_components.zendure_restapi.protection import solar_wait
 
 H = 3600.0
 SIX = 6 * H
@@ -113,23 +109,6 @@ def test_three_points_under_the_floor_does_not_wait(monkeypatch):
     assert c._protect_waits({}, 3, 5) is not None, "two points under: still waits (v1.8.6)"
     c._protect_since = None
     assert c._protect_waits({}, 2, 5) is None and "3 points or more" in c._protect_why
-
-
-# ── A cluster ────────────────────────────────────────────────────────────
-
-def test_a_cluster_under_the_fixed_tariff_waits_for_solar():
-    sun = replace(SETTINGS, soc_protection_price=True, solar_windows=WINDOWS)
-    d = Distributor()
-    decision = d.decide([reading("a", 8), reading("b", 8)], sun, grid=300.0, now=13 * H)
-    assert decision.status != "protecting"
-    assert decision.attributes["soc_protection_waits"] == (
-        "every battery under its SOC floor: charges from solar, from the grid at 16:40 at the latest")
-    decision = d.decide([reading("a", 8), reading("b", 8)], sun, grid=300.0, now=DAY[1])
-    assert decision.status == "protecting" and "no solar surplus by the end of the day" in decision.reason
-
-
-def test_group_settings_default_has_no_windows():
-    assert SETTINGS.solar_windows is None
 
 
 # ── Price Control ────────────────────────────────────────────────────────

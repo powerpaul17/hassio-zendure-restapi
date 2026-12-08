@@ -518,7 +518,7 @@ class UsageProfile:
 
 
 def sum_usage(profiles: list[UsageProfile]) -> dict[str, Any]:
-    """A cluster's usage: the members' hours added up."""
+    """The hours of several usage profiles added up."""
     total = UsageProfile()
     for profile in profiles:
         total.charge = [a + b for a, b in zip(total.charge, profile.charge)]

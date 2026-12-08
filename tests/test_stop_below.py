@@ -3,9 +3,9 @@ under its stop limit for Stop after seconds stops, with both limits at 0 in one
 request; a direction starts only once the demand has stayed past its start
 threshold for Start after seconds, after a stop of its own past the larger of
 the start threshold and the stop limit, also without a stop of its own (after a restart
-of Home Assistant). At 0 W and 0 s nothing changes; a battery and a
-cluster stop discharging and charging below 50 W after 30 s, and
-start after 30 s, by default.
+of Home Assistant). At 0 W and 0 s nothing changes; a battery stops
+discharging and charging below 50 W after 30 s, and starts after 30 s, by
+default.
 """
 
 import asyncio
@@ -17,20 +17,17 @@ from .helpers import T0, make_controller, sent
 
 
 class Settings:
-    """The few settings the stop reads, as a battery or a cluster member sees them."""
+    """The few settings the stop reads."""
 
-    def __init__(self, mode=C.MODE_SMART_MATCHING, coordinated=False, group=None, **values):
+    def __init__(self, mode=C.MODE_SMART_MATCHING, **values):
         self.values = {
             C.OPT_OPERATION_MODE: mode,
             C.OPT_STOP_CHARGE_BELOW: 0,
             C.OPT_STOP_DISCHARGE_BELOW: 0,
             C.OPT_STOP_AFTER: 30,
             C.OPT_START_AFTER: 30,
-            C.OPT_CONCENTRATE_BELOW: 300,
         }
         self.values.update(values)
-        self.coordinated = coordinated
-        self.group = group
 
     def get(self, key, default=None):
         return self.values.get(key, default)
@@ -159,41 +156,20 @@ def test_a_changed_mode_or_a_limit_back_at_zero_ends_the_stop(monkeypatch):
     assert c._stopped is None
 
 
-def test_in_a_cluster_the_limit_is_capped_at_concentrate_below(monkeypatch):
-    group = Settings(**{C.OPT_CONCENTRATE_BELOW: 200})
-    c, _ = controller(monkeypatch, coordinated=True, group=group, **{C.OPT_STOP_DISCHARGE_BELOW: 250})
-    assert c._stop_limit(False) == 200
-    group.values[C.OPT_CONCENTRATE_BELOW] = 0
-    assert c._stop_limit(False) == 0, "no concentrating, no stop: the primary's demand is only its share"
-
-
-def test_a_cluster_and_a_battery_stop_below_50_w_discharging_and_charging():
+def test_a_battery_stops_below_50_w_discharging_and_charging():
     from types import SimpleNamespace
 
-    from custom_components.zendure_restapi.const import (
-        CONF_DEVICE_TYPE, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL,
-    )
+    from custom_components.zendure_restapi.const import CONF_DEVICE_TYPE
     from custom_components.zendure_restapi.settings import ZendureSettings
 
     def settings(data, options=None):
         return ZendureSettings(None, SimpleNamespace(data=data, options=options or {}))
 
-    for kind in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL):
-        s = settings({CONF_DEVICE_TYPE: kind})
-        assert (s.get_int(C.OPT_STOP_DISCHARGE_BELOW), s.get_int(C.OPT_STOP_CHARGE_BELOW),
-                s.get_int(C.OPT_STOP_AFTER), s.get_int(C.OPT_START_AFTER)) == (50, 50, 30, 30)
-        assert settings({CONF_DEVICE_TYPE: kind}, {C.OPT_STOP_DISCHARGE_BELOW: 0}).get_int(
-            C.OPT_STOP_DISCHARGE_BELOW) == 0, "a value that was set stays"
     battery = settings({})
     assert (battery.get_int(C.OPT_STOP_DISCHARGE_BELOW), battery.get_int(C.OPT_STOP_CHARGE_BELOW),
             battery.get_int(C.OPT_STOP_AFTER), battery.get_int(C.OPT_START_AFTER)) == (50, 50, 30, 30)
-
-
-def test_stop_after_on_a_cluster_has_the_range_of_redistribute_every():
-    from custom_components.zendure_restapi.cluster_entities import CLUSTER_NUMBERS
-
-    ranges = {key: (d.native_min_value, d.native_max_value, d.native_step) for d, key in CLUSTER_NUMBERS}
-    assert ranges[C.OPT_STOP_AFTER] == ranges[C.OPT_START_AFTER] == ranges["redistribute_every"] == (10, 120, 5)
+    assert settings({CONF_DEVICE_TYPE: "battery"}, {C.OPT_STOP_DISCHARGE_BELOW: 0}).get_int(
+        C.OPT_STOP_DISCHARGE_BELOW) == 0, "a value that was set stays"
 
 
 def test_start_after_holds_a_start_from_stand_still(monkeypatch):

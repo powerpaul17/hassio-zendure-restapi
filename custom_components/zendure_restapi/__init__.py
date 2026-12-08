@@ -26,13 +26,9 @@ second meter is worth having. In v1.5.0 and v1.5.1 the external meter lived in
 the battery entry's options; those are moved into an entry of its own on the
 first start.
 
-Since v1.5.3 there may be several external meters — a YouLess, a HomeWizard
-and a Home Assistant sensor side by side on one splitter, say — and each
-battery's `External meter` select says which of them it uses.
-
-Since v1.7.0 a battery cluster lets several batteries (up to four since
-v1.7.2, on any phase) hold the grid at zero together: an entry of its own with a subentry per
-battery. The logic lives in cluster/ and member.py; here it is only wired up.
+ Since v1.5.3 there may be several external meters — a YouLess, a HomeWizard
+ and a Home Assistant sensor side by side on one splitter, say — and each
+ battery's `External meter` select says which of them it uses.
 """
 
 from __future__ import annotations
@@ -84,11 +80,9 @@ from .const import (
     CONF_DEVICE_ENTRY,
     DEVICE_TYPE_CONTROLLER,
     DEVICE_TYPE_PRICE,
-    PRICE_DASHBOARD_NOTED,
     OPT_CREATE_DASHBOARD,
     OPT_REBUILD_DASHBOARD,
     OPT_SOLAR_ENERGY,
-    OPT_VIRTUAL_STATE,
     OPT_SOLAR_POWER,
     OWN_PV_MIN_KWH,
     OPT_DASHBOARD_OFFERED,
@@ -106,25 +100,6 @@ from .const import (
     CONF_METER_PLAN,
     CONF_SOURCE_DEVICE,
     SLOW_METER_SECONDS,
-    DEVICE_TYPE_CLUSTER,
-    DEVICE_TYPE_VIRTUAL,
-    MODE_STANDBY,
-    OPT_CHARGE_BUFFER,
-    OPT_CONCENTRATE_BELOW,
-    OPT_DISCHARGE_BUFFER,
-    OPT_OPERATION_MODE,
-    OPT_REDISTRIBUTE,
-    OPT_SOC_BALANCE,
-    OPT_START_AFTER,
-    OPT_SOC_PROTECTION,
-    SOC_PROTECT_OFF,
-    SOC_PROTECT_PRICE,
-    soc_protection_choice,
-    OPT_START_CHARGE_AT,
-    OPT_START_DISCHARGE_AT,
-    SIGNAL_CLUSTER,
-    SUBENTRY_BATTERY,
-    CLUSTER_KEY,
 )
 from .controller import ZendureController
 from .dashboard import (
@@ -143,11 +118,7 @@ from .port import LocalBatteryPort
 from .entity import migrate_pack_entity_ids
 from .hadevice import MeterPlan
 from .p1meter import ADAPTERS, ExternalMeter
-from .cluster.contract import GroupSettings
-from .cluster.runtime import ClusterCoordinator
-from .member import ZendureMember
 from .settings import SettingsView, ZendureSettings
-from .cluster_dashboard import async_cluster_dashboard, cluster_dashboard_exists, notify_changed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -162,9 +133,6 @@ PLATFORMS: list[Platform] = [
 # An external meter entry has no switches, selects or numbers of its own.
 EXTERNAL_PLATFORMS: list[Platform] = [Platform.SENSOR]
 PRICE_PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.SWITCH, Platform.NUMBER, Platform.SELECT]
-# Since v1.7.5 with a switch: Trace recording of the cluster.
-CLUSTER_PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT, Platform.BUTTON, Platform.SWITCH]
-VIRTUAL_PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT, Platform.BUTTON, Platform.SWITCH]
 
 RUNTIME_SUFFIX = "_runtime"
 
@@ -211,10 +179,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return await _async_setup_external(hass, entry)
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_PRICE:
         return await _async_setup_price(hass, entry)
-    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER:
-        return await _async_setup_cluster(hass, entry)
-    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL:
-        return await _async_setup_virtual(hass, entry)
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER:
         return await _async_setup_controller(hass, entry)
 
@@ -257,7 +221,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _remove_retired(hass, prefix, RETIRED_BATTERY_ENTITIES)
         _remove_retired(hass, prefix, RETIRED_CONTROLLER_ENTITIES)
 
-    _link_cluster(hass)
     _link_meters(hass)
 
     # Before the platforms: the pack entities come up under their new ids.
@@ -291,7 +254,7 @@ async def _async_setup_controller(hass: HomeAssistant, entry: ConfigEntry) -> bo
 
     The controller reads the battery through the port of the device's
     coordinator; its settings are this entry's options. The runtime is keyed by
-    the device entry, so the cluster, the meters and the dashboard keep finding
+    the device entry, so the meters and the dashboard keep finding
     the battery's controller the way they always have.
     """
     device_id = entry.data[CONF_DEVICE_ENTRY]
@@ -308,8 +271,6 @@ async def _async_setup_controller(hass: HomeAssistant, entry: ConfigEntry) -> bo
         "settings": settings,
         "view": view,
         "controller": controller,
-        # Whether its Take part switch is made: it belongs to the cluster.
-        "take_part": is_member(hass, device_id),
         "controller_entry": entry.entry_id,
     }
 
@@ -323,43 +284,22 @@ async def _async_setup_controller(hass: HomeAssistant, entry: ConfigEntry) -> bo
 
     entry.async_on_unload(coordinator.async_add_listener(_on_update))
 
-    _link_cluster(hass)
     _link_meters(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def _async_setup_price(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Price control for one battery, or for a cluster (v1.8.0): its own device,
-    writing the Operation mode of what it steers."""
+    """Price control for one battery: its own device, writing the Operation
+    mode of what it steers."""
     battery_id = entry.data[CONF_BATTERY_ENTRY]
-    target = hass.config_entries.async_get_entry(battery_id)
-    if target is not None and target.data.get(CONF_DEVICE_TYPE) in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL):
-        group = hass.data.get(DOMAIN, {}).get(battery_id)
-        if group is None:
-            # Set up after its cluster; Home Assistant retries until it is there.
-            raise ConfigEntryNotReady("the cluster for price control is not set up yet")
-        price = PriceControl(
-            hass, entry, ZendureSettings(hass, entry), group.settings, battery_id, group=True,
-            virtual=target.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL,
-        )
-        if not entry.options.get(PRICE_DASHBOARD_NOTED):
-            # Its tab and its plan come with a rebuild of the cluster dashboard:
-            # say so once, never rebuild silently (v1.8.0).
-            from .cluster_dashboard import notify_changed
-
-            notify_changed(hass, target, f"**{target.title}** has a Price Control of its own now.")
-            hass.config_entries.async_update_entry(
-                entry, options={**entry.options, PRICE_DASHBOARD_NOTED: True}
-            )
-    else:
-        runtime = hass.data.get(DOMAIN, {}).get(f"{battery_id}{RUNTIME_SUFFIX}")
-        if runtime is None:
-            # Set up after its battery; Home Assistant retries until it is there.
-            raise ConfigEntryNotReady("the battery for price control is not set up yet")
-        price = PriceControl(
-            hass, entry, ZendureSettings(hass, entry), runtime["settings"], battery_id
-        )
+    runtime = hass.data.get(DOMAIN, {}).get(f"{battery_id}{RUNTIME_SUFFIX}")
+    if runtime is None:
+        # Set up after its battery; Home Assistant retries until it is there.
+        raise ConfigEntryNotReady("the battery for price control is not set up yet")
+    price = PriceControl(
+        hass, entry, ZendureSettings(hass, entry), runtime["settings"], battery_id
+    )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = price
     _remove_retired(hass, entry.entry_id, RETIRED_PRICE_ENTITIES)
     await hass.config_entries.async_forward_entry_setups(entry, PRICE_PLATFORMS)
@@ -380,280 +320,6 @@ async def _async_setup_price(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(async_at_started(hass, _start))
     entry.async_on_unload(price.async_stop)
     return True
-
-
-# ── Battery cluster (v1.7.0) ─────────────────────────────────────────
-
-
-def protection_settings(hass: HomeAssistant, cluster_id: str, settings: Any) -> dict[str, Any]:
-    """SOC protection of a cluster for its GroupSettings (v1.7.6; price_control v1.8.1).
-
-    With price_control the prices of the cluster's own Price Control go
-    along; without one the list is empty and the cluster charges directly.
-    """
-    from .pricecontrol import group_price_periods, group_solar_windows
-
-    choice = soc_protection_choice(settings.get(OPT_SOC_PROTECTION))
-    price = choice == SOC_PROTECT_PRICE
-    return {
-        "soc_protection": choice != SOC_PROTECT_OFF,
-        "soc_protection_price": price,
-        "price_periods": group_price_periods(hass, cluster_id) if price else (),
-        "solar_windows": group_solar_windows(hass, cluster_id) if price else None,
-    }
-
-
-
-def _member_ids(entry: ConfigEntry) -> list[str]:
-    """The battery entries under a cluster entry, in subentry order."""
-    return [
-        str(sub.data.get(CONF_BATTERY_ENTRY))
-        for sub in entry.subentries.values()
-        if sub.subentry_type == SUBENTRY_BATTERY and sub.data.get(CONF_BATTERY_ENTRY)
-    ]
-
-
-def cluster_entry(hass: HomeAssistant) -> ConfigEntry | None:
-    """The cluster entry, loaded or not."""
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER:
-            return entry
-    return None
-
-
-def is_member(hass: HomeAssistant, battery_id: str) -> bool:
-    """Whether a battery entry belongs to the cluster, set up or not."""
-    entry = cluster_entry(hass)
-    return entry is not None and battery_id in _member_ids(entry)
-
-
-def controller_entry_for(hass: HomeAssistant, device_id: str) -> ConfigEntry | None:
-    """The regulation entry steering a device entry, if there is one."""
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER and entry.data.get(CONF_DEVICE_ENTRY) == device_id:
-            return entry
-    return None
-
-
-async def _async_setup_cluster(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """The battery cluster: its own device, steering its batteries."""
-    store = hass.data.setdefault(DOMAIN, {})
-    settings = ZendureSettings(hass, entry)
-
-    def group_settings() -> GroupSettings:
-        return GroupSettings(
-            mode=str(settings.get(OPT_OPERATION_MODE)),
-            charge_buffer=settings.get_int(OPT_CHARGE_BUFFER),
-            discharge_buffer=settings.get_int(OPT_DISCHARGE_BUFFER),
-            start_charge_at=settings.get_int(OPT_START_CHARGE_AT),
-            start_discharge_at=settings.get_int(OPT_START_DISCHARGE_AT),
-            concentrate_below=settings.get_int(OPT_CONCENTRATE_BELOW),
-            redistribute_s=settings.get_int(OPT_REDISTRIBUTE),
-            start_after=settings.get_int(OPT_START_AFTER),
-            soc_balance=settings.get_int(OPT_SOC_BALANCE),
-            **protection_settings(hass, entry.entry_id, settings),
-        )
-
-    signal = f"{SIGNAL_CLUSTER}_{entry.entry_id}"
-    cluster = ClusterCoordinator(hass, group_settings, lambda: async_dispatcher_send(hass, signal))
-    cluster.entry = entry
-    cluster.settings = settings
-    cluster.signal = signal
-    store[entry.entry_id] = cluster
-    store[CLUSTER_KEY] = entry.entry_id
-    known = {sid: dict(sub.data) for sid, sub in entry.subentries.items()}
-
-    # A battery parks in standby when it joins: should the cluster go,
-    # it stands still until its owner chooses again. The mode lives on the
-    # regulation entry since v1.10.0.
-    for battery_id in _member_ids(entry):
-        controller = controller_entry_for(hass, battery_id)
-        if controller is not None and controller.options.get(OPT_OPERATION_MODE, MODE_STANDBY) != MODE_STANDBY:
-            hass.config_entries.async_update_entry(
-                controller, options={**controller.options, OPT_OPERATION_MODE: MODE_STANDBY}
-            )
-
-    # A battery set up without its Take part switch, or with one it no longer
-    # needs, is reloaded so the switch comes or goes. At a start of Home
-    # Assistant they already match, because the switch follows the entries.
-    _reload_mismatched(hass, set(_member_ids(entry)))
-
-    _link_cluster(hass)
-    _link_meters(hass)
-    from .cluster_entities import migrate_group_ids
-
-    migrate_group_ids(hass, entry)  # names of v1.7.3, before the entities come up
-    await hass.config_entries.async_forward_entry_setups(entry, CLUSTER_PLATFORMS)
-
-    async def _changed(hass: HomeAssistant, entry: ConfigEntry) -> None:
-        # A battery added, changed or removed: set up again. A setting: decide now.
-        now = {sid: dict(sub.data) for sid, sub in entry.subentries.items()}
-        if now != known:
-            if set(now) != set(known):
-                notify_changed(hass, entry)
-            hass.config_entries.async_schedule_reload(entry.entry_id)
-            return
-        _link_meters(hass)
-        await cluster.async_evaluate()
-
-    entry.async_on_unload(entry.add_update_listener(_changed))
-    cluster.start()
-    entry.async_on_unload(cluster.stop)
-    _offer_cluster_dashboard(hass, entry)
-    return True
-
-
-async def _async_setup_virtual(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """A Virtual cluster: copies of a real battery, writing nothing real (v1.7.1)."""
-    # Imported here: the model is loaded only when a Virtual cluster exists.
-    from .virtual.cluster import VirtualCluster
-
-    vc = VirtualCluster(hass, entry)
-    if not vc.source_ready():
-        raise ConfigEntryNotReady("The battery the Virtual cluster copies is not set up yet")
-    await vc.async_start()
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = vc
-    # The names of v1.7.3, before the entities come up under them.
-    from .cluster_entities import migrate_group_ids
-    from .virtual.entities import migrate_entity_ids
-
-    migrate_entity_ids(hass, entry, vc.clones)
-    migrate_group_ids(hass, entry)
-    await hass.config_entries.async_forward_entry_setups(entry, VIRTUAL_PLATFORMS)
-    clones = vc.clone_count()
-    settings = {k: v for k, v in entry.options.items() if k != OPT_VIRTUAL_STATE}
-
-    async def _changed(hass: HomeAssistant, entry: ConfigEntry) -> None:
-        nonlocal settings
-        # Only the copies' state saved (v1.8.2): no setting changed, nothing to do.
-        now = {k: v for k, v in entry.options.items() if k != OPT_VIRTUAL_STATE}
-        if now == settings:
-            return
-        settings = now
-        # Another number of clones: set up again. Anything else: decide now.
-        if vc.clone_count() != clones:
-            notify_changed(hass, entry)
-            hass.config_entries.async_schedule_reload(entry.entry_id)
-            return
-        await vc.cluster.async_evaluate()
-
-    entry.async_on_unload(entry.add_update_listener(_changed))
-    _remove_extra_clones(hass, entry, vc)
-    _offer_cluster_dashboard(hass, entry)
-    return True
-
-
-# How often, and how far apart, the cluster dashboard is tried again while a
-# battery of the cluster is still being set up (v1.7.3).
-DASHBOARD_TRIES = 6
-DASHBOARD_RETRY_S = 10
-
-
-@callback
-def _offer_cluster_dashboard(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The cluster dashboard, once Home Assistant runs, unless one exists (v1.7.1).
-
-    One per kind since v1.7.3; a Virtual cluster that still has its old
-    dashboard at /zendure-cluster gets a notification pointing to it.
-    """
-    from homeassistant.helpers.event import async_call_later
-
-    from .cluster_dashboard import NOT_READY, notify_old_virtual_dashboard, old_virtual_dashboard
-
-    virtual = entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL
-    tries = {"left": DASHBOARD_TRIES}
-
-    async def _create(_hass: Any) -> None:
-        if virtual and old_virtual_dashboard(hass):
-            notify_old_virtual_dashboard(hass)
-        if cluster_dashboard_exists(hass, virtual):
-            return
-        # A battery that just joined is reloaded at the same moment: try again (v1.7.3).
-        if await async_cluster_dashboard(hass, entry, replace=False) == NOT_READY and tries["left"] > 0:
-            tries["left"] -= 1
-            entry.async_on_unload(async_call_later(hass, DASHBOARD_RETRY_S, _retry))
-
-    @callback
-    def _retry(_now: Any) -> None:
-        hass.async_create_task(_create(hass))
-
-    entry.async_on_unload(async_at_started(hass, _create))
-
-
-@callback
-def _remove_extra_clones(hass: HomeAssistant, entry: ConfigEntry, vc: Any) -> None:
-    """Fewer clones than before: their entities and devices go from the registries."""
-    from .compat import device_by_identifier
-    from .const import MAX_CLONES
-    from .virtual.entities import copy_setting_unique_ids
-
-    tail = entry.entry_id[-6:].upper()
-    registry = er.async_get(hass)
-    devices = dr.async_get(hass)
-    for index in range(len(vc.clones) + 1, MAX_CLONES + 1):
-        serial = f"SIMULATED{index}{tail}"
-        for item in list(registry.entities.values()):
-            if item.platform == DOMAIN and str(item.unique_id).startswith(f"{serial}_"):
-                registry.async_remove(item.entity_id)
-        # Its settings carry the entry's id, not the serial (v1.7.3: on the copy's device).
-        for unique_id in copy_setting_unique_ids(entry, index):
-            entity_id = registry.async_get_entity_id("number", DOMAIN, unique_id)
-            if entity_id is not None:
-                registry.async_remove(entity_id)
-        device = device_by_identifier(devices, (DOMAIN, serial), entry.entry_id)
-        if device is not None:
-            devices.async_remove_device(device.id)
-
-
-@callback
-def _link_cluster(hass: HomeAssistant) -> None:
-    """Give every battery under the cluster its member, take it from the others.
-
-    Runs on every setup and unload of a battery or the cluster, like
-    _link_meters: whichever comes up last completes the pairing.
-    """
-    store = hass.data.get(DOMAIN, {})
-    cluster = store.get(store.get(CLUSTER_KEY) or "")
-    wanted: dict[str, Any] = {}
-    if isinstance(cluster, ClusterCoordinator):
-        for sid, sub in cluster.entry.subentries.items():
-            if sub.subentry_type == SUBENTRY_BATTERY and sub.data.get(CONF_BATTERY_ENTRY):
-                wanted[str(sub.data[CONF_BATTERY_ENTRY])] = (sid, sub)
-
-    members: list[ZendureMember] = []
-    for key, runtime in list(store.items()):
-        if not key.endswith(RUNTIME_SUFFIX) or not isinstance(runtime, dict):
-            continue
-        battery_id = key[: -len(RUNTIME_SUFFIX)]
-        current: ZendureMember | None = runtime.get("member")
-        if battery_id not in wanted:
-            if current is not None:
-                current.leave()
-                runtime["member"] = None
-            continue
-        sid, sub = wanted[battery_id]
-        if current is None or current.key != sid or current.data != dict(sub.data):
-            if current is not None:
-                current.leave()
-            battery = hass.config_entries.async_get_entry(battery_id)
-            # Title plus serial tail: two of the same model share a title.
-            sn = str(battery.data.get(CONF_SN) or "") if battery is not None else ""
-            name = sub.title.rsplit(" · ", 1)[0]
-            if battery is not None:
-                name = f"{battery.title} (…{sn[-4:]})" if sn else battery.title
-            current = ZendureMember(
-                sid,
-                name,
-                dict(sub.data),
-                runtime["controller"],
-                runtime["view"],
-                runtime["settings"],
-            )
-            current.join(cluster.settings, cluster.entry.title, cluster.secondaries_against)
-            runtime["member"] = current
-        members.append(current)
-    if isinstance(cluster, ClusterCoordinator):
-        cluster.set_members(members)
 
 
 def _remove_retired(
@@ -894,7 +560,7 @@ def _link_meters(hass: HomeAssistant) -> None:
     for key, runtime in store.items():
         if not key.endswith(RUNTIME_SUFFIX):
             continue
-        # Through the view: a battery under the cluster uses its meter.
+        # Through the view, which points at the battery's own settings.
         choice = str(runtime.get("view", runtime["settings"]).get(OPT_EXTERNAL_METER) or "")
         external = chosen_external(externals, choice)
         if external is None and len(externals) > 1 and choice != EXTERNAL_NONE:
@@ -930,27 +596,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     platforms = (
         EXTERNAL_PLATFORMS if kind == DEVICE_TYPE_EXTERNAL
         else PRICE_PLATFORMS if kind == DEVICE_TYPE_PRICE
-        else CLUSTER_PLATFORMS if kind == DEVICE_TYPE_CLUSTER
-        else VIRTUAL_PLATFORMS if kind == DEVICE_TYPE_VIRTUAL
         else PLATFORMS
     )
     unloaded = await hass.config_entries.async_unload_platforms(entry, platforms)
-    if kind == DEVICE_TYPE_VIRTUAL:
-        vc = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None) if unloaded else None
-        if vc is not None:
-            await vc.async_stop()
-        return unloaded
-    if unloaded and kind == DEVICE_TYPE_CLUSTER:
-        store = hass.data.get(DOMAIN, {})
-        cluster = store.pop(entry.entry_id, None)
-        if cluster is not None:
-            cluster.stop()
-        if store.get(CLUSTER_KEY) == entry.entry_id:
-            store.pop(CLUSTER_KEY, None)
-        # The batteries return to their own settings, in standby.
-        _link_cluster(hass)
-        _link_meters(hass)
-        return unloaded
     if unloaded:
         store = hass.data.get(DOMAIN, {})
         runtime = None
@@ -970,58 +618,18 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             runtime["controller"].detach_meter()
             # Written before a reload sets the entry up again and reads it.
             await runtime["controller"].async_save_measure()
-        _link_cluster(hass)
         _link_meters(hass)
     return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """A removed cluster: reload its batteries, so their Take part switch goes.
-
-    The last cluster of a kind to go takes its dashboard with it (v1.7.1; one
-    dashboard per kind since v1.7.3), so Home Assistant is as it was before
-    one was added.
-    """
+    """A removed battery: its regulation entry goes with it (v1.10.0)."""
     kind = entry.data.get(CONF_DEVICE_TYPE)
-    if kind == DEVICE_TYPE_PRICE:
-        # The Price Control of a cluster gone: its tab goes with a rebuild (v1.8.0).
-        target = hass.config_entries.async_get_entry(str(entry.data.get(CONF_BATTERY_ENTRY) or ""))
-        if target is not None and target.data.get(CONF_DEVICE_TYPE) in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL):
-            from .cluster_dashboard import notify_changed
-
-            notify_changed(hass, target, f"**{target.title}** no longer has a Price Control of its own.")
-        return
     if kind in (DEVICE_TYPE_BATTERY, DEVICE_TYPE_METER):
-        # A battery gone: its regulation entry goes with it (v1.10.0).
         for other in hass.config_entries.async_entries(DOMAIN):
             if other.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER and other.data.get(CONF_DEVICE_ENTRY) == entry.entry_id:
                 await hass.config_entries.async_remove(other.entry_id)
         return
-    if kind not in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL):
-        return
-    others = [
-        e for e in hass.config_entries.async_entries(DOMAIN)
-        if e.entry_id != entry.entry_id and e.data.get(CONF_DEVICE_TYPE) == kind
-    ]
-    if not others:
-        from .cluster_dashboard import async_remove_cluster_dashboard
-
-        await async_remove_cluster_dashboard(hass, virtual=kind == DEVICE_TYPE_VIRTUAL)
-    if kind == DEVICE_TYPE_CLUSTER:
-        _reload_mismatched(hass, set())
-
-
-@callback
-def _reload_mismatched(hass: HomeAssistant, members: set[str]) -> None:
-    """Reload the batteries whose Take part switch does not match their membership."""
-    store = hass.data.get(DOMAIN, {})
-    for key, runtime in list(store.items()):
-        if not key.endswith(RUNTIME_SUFFIX) or not isinstance(runtime, dict):
-            continue
-        battery_id = key[: -len(RUNTIME_SUFFIX)]
-        if bool(runtime.get("take_part")) != (battery_id in members):
-            # The Take part switch lives on the controller entry since v1.10.0.
-            hass.config_entries.async_schedule_reload(runtime.get("controller_entry", battery_id))
 
 
 # ── Dashboard ────────────────────────────────────────────────────────────
@@ -1058,10 +666,7 @@ def _prefix(registry: er.EntityRegistry, unique_id: str, suffix: str) -> str | N
 
 
 def dashboard_args(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
-    """What build_config needs for one battery: its prefixes, meters, ceiling (v1.7.1).
-
-    Shared by the battery's own dashboard and its tab on the cluster dashboard.
-    """
+    """What build_config needs for one battery: its prefixes, meters, ceiling (v1.7.1)."""
     store = hass.data.get(DOMAIN, {})
     coordinator = store.get(entry.entry_id)
     registry = er.async_get(hass)
@@ -1141,7 +746,7 @@ def dashboard_args(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
 
 
 def _batteries(hass: HomeAssistant) -> list[ConfigEntry]:
-    """The battery entries of this installation; meters and clusters do not count."""
+    """The battery entries of this installation; meters do not count."""
     return [
         other for other in hass.config_entries.async_entries(DOMAIN)
         if other.data.get(CONF_DEVICE_TYPE, DEVICE_TYPE_BATTERY) == DEVICE_TYPE_BATTERY
@@ -1155,7 +760,7 @@ def _dashboard_address(
 
     One battery: /zendure-restapi, titled Zendure RestAPI. More than one: each
     its own /zendure-restapi-<last four of the serial>, titled with its name and
-    the last four, as a cluster names its members. A dashboard keeps the address
+    the last four. A dashboard keeps the address
     it was made at (a second battery added later does not move the first one's);
     only its title follows the number of batteries.
     """

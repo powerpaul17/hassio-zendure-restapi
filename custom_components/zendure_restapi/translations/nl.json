@@ -9,9 +9,7 @@
           "external_meter": "Externe netmeter via IP — het snelst (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM)",
           "ha_meter": "Externe netmeter uit Home Assistant (Shelly, DSMR, SMA, Huawei, …)",
           "price_control": "Prijssturing — laden als stroom goedkoop is, ontladen als hij duur is (Nord Pool, EPEX Spot, Zonneplan, …)",
-          "controller": "Regulation — steer a battery automatically (add after the battery itself)",
-          "battery_cluster": "Batterijcluster — tot zes batterijen, op elke fase, als één systeem",
-          "virtual_cluster": "Virtueel cluster (gesimuleerd) — kopieën van een batterij onder een cluster, schrijft niets echt"
+          "controller": "Regulation — steer a battery automatically (add after the battery itself)"
         }
       },
       "zendure": {
@@ -101,20 +99,6 @@
         "data": {
           "export_positive": "De meter geeft teruglevering positief (teken omdraaien)"
         }
-      },
-      "battery_cluster": {
-        "title": "Batterijcluster",
-        "description": "Geef elke batterij die meedoet de fase waarop hij is aangesloten: meerdere batterijen mogen dezelfde fase delen, in totaal tot {max} batterijen. Kies *doet niet mee* om een batterij buiten de groep te laten. Buffers, startdrempels en de meter worden overgenomen van de eerste batterij; de groep start in standby. Batterijen toevoegen, wijzigen of verwijderen kan later onder het cluster."
-      },
-      "virtual_cluster": {
-        "title": "Virtueel cluster (gesimuleerd)",
-        "description": "Tot drie kopieën van een van je batterijen onder een eigen cluster, met een virtuele P1: de huislast maal de lastfactor, min wat de kopieën leveren. Er wordt niets naar de echte batterij geschreven en het net wordt niet geclaimd; de test kost alleen rekenkracht. Kopieën, lastfactor en Reset zijn entiteiten van het virtuele cluster; Max share, SoC-afwijking en extra reactietijd zijn entiteiten van elke kopie.",
-        "data": {
-          "source_battery": "Batterij om te kopiëren"
-        },
-        "data_description": {
-          "source_battery": "De kopieën nemen model, maxima, SOC-grenzen en afstelling over; de eerste kopie start op zijn laadtoestand."
-        }
       }
     },
     "error": {
@@ -124,9 +108,7 @@
       "homewizard_api_off": "De meter antwoordt niet. Zet Lokale API aan in de HomeWizard Energy-app en probeer opnieuw.",
       "not_a_power_sensor": "Deze sensor heeft nu geen vermogenswaarde (eenheid W of kW, numerieke waarde).",
       "same_entity": "De terugleversensor moet een andere zijn dan de vermogenssensor.",
-      "no_power_total": "Geen vermogenssensor van dit apparaat geeft een nettotaal. Kies de sensoren dan zelf.",
-      "no_member": "Kies voor ten minste één batterij een fase.",
-      "too_many_batteries": "Meer dan {max} batterijen: een cluster neemt er hooguit {max}."
+      "no_power_total": "Geen vermogenssensor van dit apparaat geeft een nettotaal. Kies de sensoren dan zelf."
     },
     "abort": {
       "already_configured": "Dit apparaat is al geconfigureerd.",
@@ -134,8 +116,7 @@
       "no_identity": "Het apparaat antwoordde, maar meldde geen serienummer en geen apparaat-id.",
       "wrong_meter_type": "Het adres antwoordt, maar niet als dit metertype. Controleer het metertype.",
       "not_a_p1_meter": "Dit HomeWizard-apparaat is geen P1-meter.",
-      "no_battery": "Voeg eerst een Zendure-batterij toe.",
-      "cluster_exclusive": "Een batterijcluster en een virtueel cluster sluiten elkaar uit. Verwijder eerst het andere."
+      "no_battery": "Voeg eerst een Zendure-batterij toe."
     }
   },
   "options": {
@@ -186,27 +167,6 @@
         "description": "**{device}** — netto netvermogen, afname positief:\n\n{sensors}\n\nNu: **{reading}**. Met zon op de panelen en weinig verbruik in huis hoort dit teruglevering te zijn. Staan afname en teruglevering omgekeerd, vink dan het vakje aan.",
         "data": {
           "export_positive": "De meter geeft teruglevering positief (teken omdraaien)"
-        }
-      },
-      "cluster": {
-        "title": "Batterijcluster",
-        "description": "Bedrijfsmodus, buffers, drempels en de meterbron zijn entiteiten van het cluster. De batterijen zijn zijn subitems.",
-        "data": {
-          "external_meter": "Externe meter",
-          "rebuild_dashboard": "Dashboard opnieuw opbouwen (je eigen wijzigingen daarin gaan verloren)"
-        }
-      },
-      "virtual": {
-        "title": "Virtueel cluster",
-        "description": "Kopieën, afwijkingen, Max share en de groepsinstellingen zijn entiteiten van het virtuele cluster en zijn kopieën.",
-        "data": {
-          "reset_copies": "Kopieën resetten: elke kopie stil en opnieuw gestart rond de laadtoestand van je batterij",
-          "reset_settings": "Instellingen terugzetten: alle instellingen van het virtuele cluster en zijn kopieën terug naar de standaardwaarde",
-          "rebuild_dashboard": "Dashboard opnieuw opbouwen (je eigen wijzigingen daarin gaan verloren)"
-        },
-        "data_description": {
-          "reset_copies": "De kopieën stoppen, beide limieten gaan naar 0, en elke kopie begint opnieuw op de laadtoestand van je batterij plus zijn SoC-afwijking.",
-          "reset_settings": "Elke instelling van het Virtual cluster en zijn kopieën terug naar de standaardwaarde (zie de documentatie). De kopieën blijven doorlopen; vink ook Kopieën resetten aan om ze met de nieuwe afwijkingen te starten. Je eigen batterij en Price Control blijven ongemoeid."
         }
       }
     },
@@ -711,42 +671,11 @@
       "usage_profile": {
         "name": "Gebruiksprofiel"
       },
-      "group_power": {
-        "name": "Batterijvermogen"
-      },
-      "group_state_of_charge": {
-        "name": "Laadtoestand"
-      },
-      "members": {
-        "name": "Batterijen die meedoen"
-      },
-      "virtual_p1_power": {
-        "name": "Netvermogen"
-      },
-      "virtual_p1_house_load": {
-        "name": "Huislast"
-      },
-      "virtual_p1_real_grid": {
-        "name": "Echt netvermogen"
-      },
       "input_limit": {
         "name": "Laadlimiet"
       },
       "output_limit": {
         "name": "Ontlaadlimiet"
-      },
-      "cluster_status": {
-        "name": "Status",
-        "state": {
-          "standby": "Stand-by",
-          "idle": "Inactief",
-          "regulating": "Regelt",
-          "concentrated": "Eén batterij",
-          "reversing": "Omkeren",
-          "quick": "Vol vermogen",
-          "meter_stale": "Geen meterwaarde",
-          "protecting": "Beschermen"
-        }
       }
     },
     "binary_sensor": {
@@ -951,17 +880,6 @@
       },
       "trace_recording": {
         "name": "Trace opnemen"
-      },
-      "take_part": {
-        "name": "Meedoen"
-      }
-    },
-    "button": {
-      "reset": {
-        "name": "Reset"
-      },
-      "rebuild_dashboard": {
-        "name": "Dashboard opnieuw opbouwen"
       }
     }
   },
@@ -971,14 +889,6 @@
         "spot_vat": "Spotprijs incl. btw",
         "spot": "Spotprijs excl. btw",
         "import_price": "Importprijs (heel tarief)"
-      }
-    },
-    "phase": {
-      "options": {
-        "none": "Doet niet mee",
-        "l1": "L1",
-        "l2": "L2",
-        "l3": "L3"
       }
     }
   },
@@ -1012,48 +922,6 @@
             "description": "Operation mode staat op standby, maar {device} houdt laden {input} W, ontladen {output} W vast, gezet door iets anders dan deze integratie: een andere automatisering, de Zendure-app, een regelaar op het apparaat of een andere Home Assistant. In standby zet deze integratie zelf geen limieten: overschakelen naar standby stuurt één stop, en een start van Home Assistant in standby schrijft helemaal niets. De batterij houdt dus de limiet die ze kreeg. Wil je de batterij stoppen, kies dan zelf opnieuw standby of een andere Operation mode. De knop hieronder stuurt niets naar de batterij; hij verbergt alleen deze melding zolang de batterij in standby blijft, bijvoorbeeld op een tweede Home Assistant. Komt de limiet terug, dan stuurt iets anders mee: zie de documentatie over een tweede regelaar."
           }
         }
-      }
-    }
-  },
-  "config_subentries": {
-    "battery": {
-      "entry_type": "Batterij",
-      "initiate_flow": {
-        "user": "Batterij toevoegen"
-      },
-      "step": {
-        "user": {
-          "title": "Batterij toevoegen",
-          "description": "Een batterij van deze integratie die nog niet bij het cluster hoort. Meerdere batterijen mogen dezelfde fase delen.",
-          "data": {
-            "battery_entry": "Batterij",
-            "phase": "Fase",
-            "priority": "Prioriteit",
-            "max_share": "Maximaal aandeel"
-          },
-          "data_description": {
-            "priority": "1 tot 9. De hoogste is primary; bij gelijke stand de snelst gemeten batterij.",
-            "max_share": "Hoogste vermogen in watt dat deze batterij in de groep op zich neemt, in beide richtingen. 0 = zijn eigen maximum."
-          }
-        },
-        "reconfigure": {
-          "title": "Batterij onder het cluster",
-          "description": "Fase, prioriteit en het meeste dat deze batterij in de groep mag leveren of opnemen.",
-          "data": {
-            "phase": "Fase",
-            "priority": "Prioriteit",
-            "max_share": "Maximaal aandeel"
-          },
-          "data_description": {
-            "priority": "1 tot 9. De hoogste is primary; bij gelijke stand de snelst gemeten batterij.",
-            "max_share": "Hoogste vermogen in watt dat deze batterij in de groep op zich neemt, in beide richtingen. 0 = zijn eigen maximum."
-          }
-        }
-      },
-      "abort": {
-        "no_free_battery": "Elke batterij hoort al bij het cluster.",
-        "cluster_full": "Het cluster heeft al {max} batterijen, het maximum.",
-        "reconfigure_successful": "Opgeslagen."
       }
     }
   }

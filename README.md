@@ -178,7 +178,6 @@ Everything this page leaves out is in **[README2.md – Technical reference](./R
 - [Supported entities](./README2.md#-supported-entities) and [The Energy dashboard](./README2.md#-the-energy-dashboard)
 - [Debug logging and the sample trace](./README2.md#-debug-logging)
 - [zenSDK and this integration](./README2.md#-zensdk-and-this-integration) — what Zendure's SDK lists, and what this integration adds and corrects
-- [Battery cluster](./docs/cluster.md) — up to six batteries, on any phase, as one system
 - [Guides](./docs/guides.md) — choosing a mode for your contract, steering from an own planner, large loads
 - [Changelog](./README2.md#-changelog)
 

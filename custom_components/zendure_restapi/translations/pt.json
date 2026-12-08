@@ -9,9 +9,7 @@
           "external_meter": "Contador de rede externo por IP — o mais rápido (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM)",
           "ha_meter": "Contador de rede externo a partir do Home Assistant (Shelly, DSMR, SMA, Huawei, …)",
           "price_control": "Controlo por preço — carregar quando a eletricidade é barata, descarregar quando é cara (Nord Pool, EPEX Spot, Zonneplan, …)",
-          "controller": "Regulation — steer a battery automatically (add after the battery itself)",
-          "battery_cluster": "Cluster de baterias — até seis baterias, em qualquer fase, como um único sistema",
-          "virtual_cluster": "Virtual cluster (simulated) — copies of a battery under a cluster, writing nothing real"
+          "controller": "Regulation — steer a battery automatically (add after the battery itself)"
         }
       },
       "zendure": {
@@ -101,20 +99,6 @@
         "data": {
           "export_positive": "O contador indica a injeção como positiva (inverter o sinal)"
         }
-      },
-      "battery_cluster": {
-        "title": "Cluster de baterias",
-        "description": "Indique para cada bateria que participa a fase a que está ligada: várias baterias podem partilhar uma fase, até {max} baterias no total. Escolha *não participa* para deixar uma bateria de fora. Os buffers, os limiares de arranque e o contador são retirados da primeira bateria; o grupo arranca em espera. As baterias podem ser adicionadas, alteradas ou removidas mais tarde sob o cluster."
-      },
-      "virtual_cluster": {
-        "title": "Virtual cluster (simulated)",
-        "description": "Up to three copies of one of your batteries under a cluster of their own, with a virtual P1: the house load times the Load factor, minus what the copies deliver. Nothing is written to the real battery and the grid is not claimed; the test costs only computing power. Copies, Load factor and Reset are entities of the Virtual cluster; Max share, SoC offset and Extra response time are entities of each copy.",
-        "data": {
-          "source_battery": "Battery to copy"
-        },
-        "data_description": {
-          "source_battery": "The copies take its model, maxima, SOC limits and tuning; the first copy starts on its state of charge."
-        }
       }
     },
     "error": {
@@ -124,9 +108,7 @@
       "homewizard_api_off": "O contador não responde. Ative a API local na app HomeWizard Energy e tente novamente.",
       "not_a_power_sensor": "Este sensor não tem agora um valor de potência (unidade W ou kW, estado numérico).",
       "same_entity": "O sensor de injeção tem de ser diferente do sensor de potência.",
-      "no_power_total": "Nenhum sensor de potência deste dispositivo dá um total da rede. Escolha então os sensores à mão.",
-      "no_member": "Escolha uma fase para pelo menos uma bateria.",
-      "too_many_batteries": "Mais de {max} baterias: um cluster aceita no máximo {max}."
+      "no_power_total": "Nenhum sensor de potência deste dispositivo dá um total da rede. Escolha então os sensores à mão."
     },
     "abort": {
       "already_configured": "Este dispositivo já está configurado.",
@@ -134,8 +116,7 @@
       "no_identity": "O dispositivo respondeu, mas não indicou número de série nem ID.",
       "wrong_meter_type": "O endereço responde, mas não como este tipo de contador. Verifique o tipo de contador.",
       "not_a_p1_meter": "Este dispositivo HomeWizard não é um contador P1.",
-      "no_battery": "Adicione primeiro uma bateria Zendure.",
-      "cluster_exclusive": "A battery cluster and a Virtual cluster exclude each other. Delete the other one first."
+      "no_battery": "Adicione primeiro uma bateria Zendure."
     }
   },
   "options": {
@@ -186,27 +167,6 @@
         "description": "**{device}** — potência líquida da rede, consumo positivo:\n\n{sensors}\n\nAgora: **{reading}**. Com sol nos painéis e pouco consumo em casa deve indicar injeção. Se consumo e injeção estiverem trocados, marque a caixa.",
         "data": {
           "export_positive": "O contador indica a injeção como positiva (inverter o sinal)"
-        }
-      },
-      "cluster": {
-        "title": "Cluster de baterias",
-        "description": "O modo de funcionamento, os buffers, os limiares e a fonte do contador são entidades do cluster. As baterias são as suas subentradas.",
-        "data": {
-          "external_meter": "Contador externo",
-          "rebuild_dashboard": "Reconstruir painel (as suas alterações perdem-se)"
-        }
-      },
-      "virtual": {
-        "title": "Virtual cluster",
-        "description": "Copies, offsets, Max share and the group settings are entities of the Virtual cluster and its copies.",
-        "data": {
-          "reset_copies": "Repor cópias: cada cópia para e arranca de novo em torno do estado de carga da sua bateria",
-          "reset_settings": "Reset settings: every setting of the Virtual cluster and its copies back to its default",
-          "rebuild_dashboard": "Reconstruir painel (as suas alterações perdem-se)"
-        },
-        "data_description": {
-          "reset_copies": "The copies stop, both limits go to 0, and each starts again at your battery's state of charge plus its SoC offset.",
-          "reset_settings": "Cada definição do Virtual cluster e das suas cópias volta ao valor predefinido (ver a documentação). As cópias continuam a funcionar; marque também Repor cópias para as arrancar com os novos desvios. A sua própria bateria e o Price Control não são alterados."
         }
       }
     },
@@ -711,42 +671,11 @@
       "usage_profile": {
         "name": "Perfil de utilização"
       },
-      "group_power": {
-        "name": "Potência da bateria"
-      },
-      "group_state_of_charge": {
-        "name": "Estado de carga"
-      },
-      "members": {
-        "name": "Baterias que participam"
-      },
-      "virtual_p1_power": {
-        "name": "Grid power"
-      },
-      "virtual_p1_house_load": {
-        "name": "House load"
-      },
-      "virtual_p1_real_grid": {
-        "name": "Real grid power"
-      },
       "input_limit": {
         "name": "Charge limit"
       },
       "output_limit": {
         "name": "Discharge limit"
-      },
-      "cluster_status": {
-        "name": "Estado",
-        "state": {
-          "standby": "Em espera",
-          "idle": "Inativo",
-          "regulating": "A regular",
-          "concentrated": "Uma bateria",
-          "reversing": "A inverter",
-          "quick": "Potência máxima",
-          "meter_stale": "Sem leitura do contador",
-          "protecting": "A proteger"
-        }
       }
     },
     "binary_sensor": {
@@ -951,17 +880,6 @@
       },
       "trace_recording": {
         "name": "Gravação de rastreio"
-      },
-      "take_part": {
-        "name": "Participar"
-      }
-    },
-    "button": {
-      "reset": {
-        "name": "Reset"
-      },
-      "rebuild_dashboard": {
-        "name": "Reconstruir painel"
       }
     }
   },
@@ -971,14 +889,6 @@
         "spot_vat": "Preço spot com IVA",
         "spot": "Preço spot sem IVA",
         "import_price": "Preço de compra (tarifa completa)"
-      }
-    },
-    "phase": {
-      "options": {
-        "none": "Não participa",
-        "l1": "L1",
-        "l2": "L2",
-        "l3": "L3"
       }
     }
   },
@@ -1012,48 +922,6 @@
             "description": "Operation mode está em espera, mas {device} mantém carga {input} W, descarga {output} W, definidos por algo que não esta integração: outra automação, a app Zendure, um gestor no dispositivo ou outro Home Assistant. Em espera, esta integração não define limites próprios: passar para espera envia uma única paragem, e um arranque do Home Assistant em espera não escreve nada. A bateria mantém, portanto, o limite que recebeu. Para parar a bateria, escolha você mesmo de novo a espera ou outro Operation mode. O botão abaixo não envia nada à bateria; apenas oculta esta notificação enquanto a bateria se mantiver em espera, por exemplo num segundo Home Assistant. Se o limite voltar, outra coisa está a controlar: veja a documentação sobre um segundo controlador."
           }
         }
-      }
-    }
-  },
-  "config_subentries": {
-    "battery": {
-      "entry_type": "Bateria",
-      "initiate_flow": {
-        "user": "Adicionar bateria"
-      },
-      "step": {
-        "user": {
-          "title": "Adicionar uma bateria",
-          "description": "Uma bateria desta integração que ainda não pertence ao cluster. Várias baterias podem partilhar uma fase.",
-          "data": {
-            "battery_entry": "Bateria",
-            "phase": "Fase",
-            "priority": "Prioridade",
-            "max_share": "Parte máxima"
-          },
-          "data_description": {
-            "priority": "1 a 9. A mais alta é primary; em empate, a bateria medida mais rápida.",
-            "max_share": "Potência máxima em watts que esta bateria assume no grupo, em ambos os sentidos. 0 = o seu próprio máximo."
-          }
-        },
-        "reconfigure": {
-          "title": "Bateria sob o cluster",
-          "description": "Fase, prioridade e o máximo que esta bateria pode fornecer ou absorver no grupo.",
-          "data": {
-            "phase": "Fase",
-            "priority": "Prioridade",
-            "max_share": "Parte máxima"
-          },
-          "data_description": {
-            "priority": "1 a 9. A mais alta é primary; em empate, a bateria medida mais rápida.",
-            "max_share": "Potência máxima em watts que esta bateria assume no grupo, em ambos os sentidos. 0 = o seu próprio máximo."
-          }
-        }
-      },
-      "abort": {
-        "no_free_battery": "Todas as baterias já pertencem ao cluster.",
-        "cluster_full": "O cluster já tem {max} baterias, o máximo.",
-        "reconfigure_successful": "Guardado."
       }
     }
   }

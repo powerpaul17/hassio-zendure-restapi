@@ -30,7 +30,7 @@ def _files():
         parts = set(path.relative_to(ROOT).parts)
         if not path.is_file() or path.suffix not in TEXT or path.name == SELF:
             continue
-        if parts & {".git", "__pycache__", ".pytest_cache"}:
+        if parts & {".git", "__pycache__", ".pytest_cache", ".venv"}:
             continue
         yield path
 

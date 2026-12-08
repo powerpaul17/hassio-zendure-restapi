@@ -38,7 +38,6 @@ from .const import (
     OPT_STOP_AFTER,
     OPT_STOP_CHARGE_BELOW,
     OPT_STOP_DISCHARGE_BELOW,
-    OPT_CONCENTRATE_BELOW,
 )
 from .control_util import _today
 
@@ -61,19 +60,10 @@ class LowDemandMixin:
     # ── Stop below (v1.7.4) ──────────────────────────────────────────────
 
     def _stop_limit(self, charging: bool) -> int:
-        """The demand under which a running direction stops, 0 when off.
-
-        In a battery cluster only the primary runs this loop, and its own demand
-        is the cluster's only while it works alone: below Concentrate below. So
-        the limit is capped there, and with Concentrate below at 0 it is off.
-        """
-        limit = max(0, self.settings.get_int(
+        """The demand under which a running direction stops, 0 when off."""
+        return max(0, self.settings.get_int(
             OPT_STOP_CHARGE_BELOW if charging else OPT_STOP_DISCHARGE_BELOW
         ))
-        group = getattr(self.settings, "group", None)
-        if limit > 0 and getattr(self.settings, "coordinated", False) and group is not None:
-            limit = min(limit, max(0, group.get_int(OPT_CONCENTRATE_BELOW)))
-        return limit
 
     def _stop_after(self) -> int:
         """Seconds the demand must stay under the limit before a direction stops."""

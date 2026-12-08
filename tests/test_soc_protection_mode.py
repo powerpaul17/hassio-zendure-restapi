@@ -1,10 +1,9 @@
-"""SOC protection with Price Control, and for a whole cluster (v1.7.6).
+"""SOC protection with Price Control (v1.7.6).
 
 On a battery on its own SOC protection is a choice (until v1.7.5 a switch):
 `off`, `direct` (as the switch when on) or `price_control`: charge from under minSoc in the cheapest period within 6 h of
 the Price Control price list, directly without one, after 6 h, or 2 points or
-more under minSoc. In a battery cluster the cluster charges every battery once
-all of them are under their floor (role protect).
+more under minSoc.
 """
 
 import asyncio
@@ -16,7 +15,6 @@ from custom_components.zendure_restapi.const import (
     DEFAULTS, OPT_SOC_PROTECTION, SOC_PROTECT_DIRECT, SOC_PROTECT_HARD_POINTS, SOC_PROTECT_OFF,
     SOC_PROTECT_PRICE, SOC_PROTECT_WINDOW_H, soc_protection_choice,
 )
-from custom_components.zendure_restapi.settings import ROLE_PROTECT
 
 from .helpers import T0, make_controller, sent
 
@@ -145,17 +143,6 @@ def test_above_the_floor_it_forgets_the_wait(monkeypatch):
     assert c._protect_since is not None
     assert run(c, 10) is False
     assert c._protect_since is None and c.protect_note is None
-
-
-def test_in_a_cluster_only_the_role_protect_charges(monkeypatch):
-    c, _ = battery(monkeypatch, mode=SOC_PROTECT_DIRECT)
-    c.settings.coordinated = True
-    c.settings.role = "primary"
-    assert run(c, 8) is False and not charged(c)
-    c.settings.role = ROLE_PROTECT
-    assert run(c, 8) is True and charged(c)
-    assert c._set_state.call_args.args[0] == "protecting"
-    assert "cluster" in c._set_state.call_args.args[1]
 
 
 def test_price_control_hands_out_the_periods_ahead(monkeypatch):

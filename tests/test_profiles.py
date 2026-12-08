@@ -180,22 +180,6 @@ def test_the_battery_measure_feeds_the_profiles():
     assert set(m.diagnostics()) >= {"efficiency_curve", "house_profile", "usage_profile"}
 
 
-def test_the_cluster_status_carries_the_group_usage():
-    from types import SimpleNamespace
-
-    from custom_components.zendure_restapi.cluster_entities import usage_totals
-
-    members = {}
-    for key, hour in (("a", 19), ("b", 20)):
-        measure = BatteryMeasure()
-        measure.usage.add(T0.replace(hour=hour), 0.0, 1.0)
-        members[key] = SimpleNamespace(controller=SimpleNamespace(measure=measure))
-    totals = usage_totals(SimpleNamespace(cluster=SimpleNamespace(members=members)))
-    assert totals["discharged_today_kwh"] == 2.0
-    assert totals["discharge_share_by_hour"][19] == totals["discharge_share_by_hour"][20] == 50.0
-    assert usage_totals(SimpleNamespace(cluster=SimpleNamespace(members={}))) == {}
-
-
 def test_charging_at_the_maximum_stays_in_one_band():
     curve = EfficiencyCurve()
     # Charging at the maximum swings around 3000 W: one band, so no fit and no stages.

@@ -72,66 +72,16 @@ COLUMNS = (
     "foreign_writes",    # cumulative, everything else that moved a limit
     "meter_source",      # meter grid_w came from: zendure | external | none
     "external_w",        # external meter power, raw; empty without one
-    # In a battery cluster or a Virtual cluster (v1.7.5); empty outside one.
-    "role",              # primary | secondary | quick, as the cluster set it
-    "cluster_limit_w",   # the limit the cluster gave this battery
 )
-
-# The trace of a battery cluster or a Virtual cluster (v1.7.5): one row per
-# decision of the cluster, every 2 s. The batteries follow as b1_…, b2_… in
-# the order of the cluster, as many as it has; a Virtual cluster adds the
-# house load and both meters at the end.
-CLUSTER_COLUMNS = (
-    "ts",                # local time, milliseconds, as in the battery trace
-    "mode",              # the cluster's Operation mode
-    "status",            # the cluster's status
-    "reason",            # why that status
-    "grid_w",            # the meter the cluster decided on (virtual P1 on a Virtual cluster)
-    "primary",           # name of the primary, empty without one
-    "group_power_w",     # sum of the batteries' AC power, positive discharging
-    "group_soc",         # state of charge of the group, weighted by capacity
-)
-CLUSTER_BATTERY_COLUMNS = (
-    "name",              # the battery's name in the cluster
-    "available",         # 1 reporting and taking part, 0 not
-    "role",              # primary | secondary | quick | none, from this decision
-    "direction",         # charge | discharge | none, from this decision
-    "cluster_limit_w",   # the limit this decision gave it
-    "input_limit",       # charge limit as the device reports it
-    "output_limit",      # discharge limit as the device reports it
-    "power_w",           # AC power, positive discharging
-    "soc",               # state of charge
-    "status",            # the battery's own controller status
-    "reason",            # why that status
-)
-VIRTUAL_COLUMNS = (
-    "house_w",           # house load from the real battery's meter
-    "real_grid_w",       # the real meter
-    "virtual_p1_w",      # what the virtual P1 meter shows the copies
-    "load_factor",       # house load multiplier of the Virtual cluster
-)
-MAX_CLUSTER_BATTERIES = 6
-
-
-def cluster_columns(batteries: int, virtual: bool) -> tuple[str, ...]:
-    """The header of a cluster trace with this many batteries."""
-    columns = list(CLUSTER_COLUMNS)
-    for n in range(1, max(0, min(batteries, MAX_CLUSTER_BATTERIES)) + 1):
-        columns += [f"b{n}_{c}" for c in CLUSTER_BATTERY_COLUMNS]
-    if virtual:
-        columns += list(VIRTUAL_COLUMNS)
-    return tuple(columns)
 
 
 class ZendureTrace:
     """Buffers trace rows and flushes them to a CSV file.
 
     The file name starts with ``prefix``, asked for when a file opens: a
-    battery's ends in the last four characters of its serial number, a
-    cluster's is ``trace_cluster`` (v1.7.5). Until v1.7.4 every file was
-    ``trace_<stamp>_<nnn>.csv``, and two batteries were not to tell apart.
-    ``columns`` likewise, asked for when a recording starts: a cluster's header
-    depends on how many batteries it has.
+    battery's ends in the last four characters of its serial number. Until
+    v1.7.4 every file was ``trace_<stamp>_<nnn>.csv``, and two batteries were
+    not to tell apart.
     """
 
     def __init__(

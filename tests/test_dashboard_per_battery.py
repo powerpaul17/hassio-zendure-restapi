@@ -17,7 +17,6 @@ from custom_components.zendure_restapi.const import (
     CONF_DEVICE_TYPE,
     CONF_SN,
     DEVICE_TYPE_BATTERY,
-    DEVICE_TYPE_CLUSTER,
     DEVICE_TYPE_METER,
     OPT_CREATE_DASHBOARD,
     OPT_DASHBOARD_OFFERED,
@@ -61,8 +60,7 @@ def test_the_address_takes_the_last_four_of_the_serial():
 def test_one_battery_has_the_dashboard_of_before():
     first = entry("e1", NAME, "AAAA1164")
     meter = entry("m1", "Zendure P1 Meter", kind=DEVICE_TYPE_METER)
-    cluster = entry("c1", "Battery cluster", kind=DEVICE_TYPE_CLUSTER)
-    hass = hass_with([first, meter, cluster])
+    hass = hass_with([first, meter])
     assert I._dashboard_address(hass, first) == ("zendure-restapi", "Zendure RestAPI")
 
 

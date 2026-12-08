@@ -25,25 +25,9 @@ from .const import (
     OPT_SOC_PROTECTION,
     SOC_PROTECT_MODES,
     OPT_OPERATION_MODE,
-    MODE_COORDINATED,
 )
-from homeassistant.exceptions import HomeAssistantError
-from .coordinator import ZendureCoordinator
-from .entity import controller_device_id, controller_device_name, ZendureEntity
-from .settings import ZendureSettings
-from .properties import (
-    AC_MODE_MAP,
-    FAN_SPEED_MAP,
-    GRID_OFF_MODE_MAP,
-    GRID_REVERSE_MAP,
-    GRID_STANDARD_MAP,
-    map_enum,
-    unmap_enum,
-)
-
 from homeassistant.const import Platform
-from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONTROLLER_MODEL, DEVICE_TYPE_CLUSTER, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE, DEVICE_TYPE_VIRTUAL
-from .cluster_entities import cluster_entities
+from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONTROLLER_MODEL, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE
 from .price_entities import price_entities
 _LOGGER = logging.getLogger(__name__)
 
@@ -115,14 +99,6 @@ async def async_setup_entry(
         return
     if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_PRICE:
         async_add_entities(price_entities(Platform.SELECT, hass, entry))
-        return
-    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER:
-        async_add_entities(cluster_entities(Platform.SELECT, hass, entry))
-        return
-    if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL:
-        from .virtual.entities import virtual_entities
-
-        async_add_entities(virtual_entities(Platform.SELECT, hass, entry))
         return
     coordinator: ZendureCoordinator = hass.data[DOMAIN][entry.entry_id]
     device_id = coordinator.device_id or entry.unique_id or entry.entry_id
@@ -216,8 +192,6 @@ class ZendureOperationMode(ZendureEntity, SelectEntity):
     """
 
     entity_description: SelectEntityDescription
-    # The battery's settings view (v1.7.0): set on the Operation mode only.
-    view = None
 
     def __init__(
         self,
@@ -231,9 +205,6 @@ class ZendureOperationMode(ZendureEntity, SelectEntity):
         super().__init__(coordinator, description, device_id, model, device_name=device_name)
         self._settings = settings
 
-    def _coordinated(self) -> bool:
-        return self.view is not None and self.view.coordinated
-
     @property
     def available(self) -> bool:
         # Not backed by a coordinator key, so the base check does not apply.
@@ -241,22 +212,13 @@ class ZendureOperationMode(ZendureEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        # Under the battery cluster the mode is set there (v1.7.0).
-        if self._coordinated():
-            return [MODE_COORDINATED]
         return list(self.entity_description.options or ())
 
     @property
     def current_option(self) -> str | None:
-        if self._coordinated():
-            return MODE_COORDINATED
         return self._settings.get(OPT_OPERATION_MODE)
 
     async def async_select_option(self, option: str) -> None:
-        if self._coordinated():
-            raise HomeAssistantError(
-                f"{self.view.group_name} steers this battery; set the Operation mode there"
-            )
         if option not in OPERATION_MODES:
             _LOGGER.error("Unknown operation mode %s", option)
             return
@@ -322,8 +284,7 @@ class ZendureSocProtectionMode(ZendureOperationMode):
     soon as the battery is under it, as the switch did when on.
     `price_control` waits for the cheapest period within 6 hours from the
     price list of this battery's Price Control, and falls back to direct
-    without one. Only for a battery on its own: in a battery cluster the
-    cluster's SOC protection decides.
+    without one.
     """
 
     @property

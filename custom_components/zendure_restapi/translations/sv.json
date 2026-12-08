@@ -9,9 +9,7 @@
           "external_meter": "Extern nätmätare via IP — snabbast (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM)",
           "ha_meter": "Extern nätmätare från Home Assistant (Shelly, DSMR, SMA, Huawei, …)",
           "price_control": "Prisstyrning — ladda när elen är billig, ladda ur när den är dyr (Nord Pool, EPEX Spot, Zonneplan, …)",
-          "controller": "Regulation — steer a battery automatically (add after the battery itself)",
-          "battery_cluster": "Batterikluster — upp till sex batterier, på valfri fas, som ett system",
-          "virtual_cluster": "Virtual cluster (simulated) — copies of a battery under a cluster, writing nothing real"
+          "controller": "Regulation — steer a battery automatically (add after the battery itself)"
         }
       },
       "zendure": {
@@ -101,20 +99,6 @@
         "data": {
           "export_positive": "Mätaren visar export som positiv (vänd tecknet)"
         }
-      },
-      "battery_cluster": {
-        "title": "Batterikluster",
-        "description": "Ange för varje batteri som deltar den fas det är anslutet till: flera batterier får dela en fas, totalt upp till {max} batterier. Välj *deltar inte* för att lämna ett batteri utanför. Buffertar, starttrösklar och mätare tas från det första batteriet; gruppen startar i standby. Batterier kan senare läggas till, ändras eller tas bort under klustret."
-      },
-      "virtual_cluster": {
-        "title": "Virtual cluster (simulated)",
-        "description": "Up to three copies of one of your batteries under a cluster of their own, with a virtual P1: the house load times the Load factor, minus what the copies deliver. Nothing is written to the real battery and the grid is not claimed; the test costs only computing power. Copies, Load factor and Reset are entities of the Virtual cluster; Max share, SoC offset and Extra response time are entities of each copy.",
-        "data": {
-          "source_battery": "Battery to copy"
-        },
-        "data_description": {
-          "source_battery": "The copies take its model, maxima, SOC limits and tuning; the first copy starts on its state of charge."
-        }
       }
     },
     "error": {
@@ -124,9 +108,7 @@
       "homewizard_api_off": "Mätaren svarar inte. Slå på Lokalt API i appen HomeWizard Energy och försök igen.",
       "not_a_power_sensor": "Den här sensorn har just nu inget effektvärde (enhet W eller kW, numeriskt tillstånd).",
       "same_entity": "Exportsensorn måste vara en annan än effektsensorn.",
-      "no_power_total": "Ingen effektsensor på den här enheten ger en nätsumma. Välj då sensorerna för hand.",
-      "no_member": "Välj en fas för minst ett batteri.",
-      "too_many_batteries": "Fler än {max} batterier: ett kluster tar högst {max}."
+      "no_power_total": "Ingen effektsensor på den här enheten ger en nätsumma. Välj då sensorerna för hand."
     },
     "abort": {
       "already_configured": "Den här enheten är redan konfigurerad.",
@@ -134,8 +116,7 @@
       "no_identity": "Enheten svarade men angav varken serienummer eller enhets-id.",
       "wrong_meter_type": "Adressen svarar, men inte som denna mätartyp. Kontrollera mätartypen.",
       "not_a_p1_meter": "Den här HomeWizard-enheten är ingen P1-mätare.",
-      "no_battery": "Lägg först till ett Zendure-batteri.",
-      "cluster_exclusive": "A battery cluster and a Virtual cluster exclude each other. Delete the other one first."
+      "no_battery": "Lägg först till ett Zendure-batteri."
     }
   },
   "options": {
@@ -186,27 +167,6 @@
         "description": "**{device}** — nettoeffekt från nätet, köp positivt:\n\n{sensors}\n\nNu: **{reading}**. Med sol på panelerna och lite förbrukning i huset bör det vara export. Är köp och export omvända, kryssa i rutan.",
         "data": {
           "export_positive": "Mätaren visar export som positiv (vänd tecknet)"
-        }
-      },
-      "cluster": {
-        "title": "Batterikluster",
-        "description": "Driftläge, buffertar, trösklar och mätarkälla är entiteter hos klustret. Batterierna är dess underposter.",
-        "data": {
-          "external_meter": "Extern mätare",
-          "rebuild_dashboard": "Bygg om instrumentpanelen (dina egna ändringar går förlorade)"
-        }
-      },
-      "virtual": {
-        "title": "Virtual cluster",
-        "description": "Copies, offsets, Max share and the group settings are entities of the Virtual cluster and its copies.",
-        "data": {
-          "reset_copies": "Återställ kopior: varje kopia stoppas och startas igen runt ditt batteris laddningsnivå",
-          "reset_settings": "Reset settings: every setting of the Virtual cluster and its copies back to its default",
-          "rebuild_dashboard": "Bygg om instrumentpanelen (dina egna ändringar går förlorade)"
-        },
-        "data_description": {
-          "reset_copies": "The copies stop, both limits go to 0, and each starts again at your battery's state of charge plus its SoC offset.",
-          "reset_settings": "Varje inställning för Virtual cluster och dess kopior tillbaka till sitt standardvärde (se dokumentationen). Kopiorna fortsätter att gå; kryssa även i Återställ kopior för att starta dem med de nya förskjutningarna. Ditt eget batteri och Price Control påverkas inte."
         }
       }
     },
@@ -711,42 +671,11 @@
       "usage_profile": {
         "name": "Användningsprofil"
       },
-      "group_power": {
-        "name": "Batterieffekt"
-      },
-      "group_state_of_charge": {
-        "name": "Laddningsnivå"
-      },
-      "members": {
-        "name": "Deltagande batterier"
-      },
-      "virtual_p1_power": {
-        "name": "Grid power"
-      },
-      "virtual_p1_house_load": {
-        "name": "House load"
-      },
-      "virtual_p1_real_grid": {
-        "name": "Real grid power"
-      },
       "input_limit": {
         "name": "Charge limit"
       },
       "output_limit": {
         "name": "Discharge limit"
-      },
-      "cluster_status": {
-        "name": "Status",
-        "state": {
-          "standby": "Standby",
-          "idle": "Inaktiv",
-          "regulating": "Reglerar",
-          "concentrated": "Ett batteri",
-          "reversing": "Byter riktning",
-          "quick": "Full effekt",
-          "meter_stale": "Inget mätarvärde",
-          "protecting": "Skyddar"
-        }
       }
     },
     "binary_sensor": {
@@ -951,17 +880,6 @@
       },
       "trace_recording": {
         "name": "Spårinspelning"
-      },
-      "take_part": {
-        "name": "Delta"
-      }
-    },
-    "button": {
-      "reset": {
-        "name": "Reset"
-      },
-      "rebuild_dashboard": {
-        "name": "Bygg om instrumentpanelen"
       }
     }
   },
@@ -971,14 +889,6 @@
         "spot_vat": "Spotpris inkl. moms",
         "spot": "Spotpris exkl. moms",
         "import_price": "Köppris (hela tariffen)"
-      }
-    },
-    "phase": {
-      "options": {
-        "none": "Deltar inte",
-        "l1": "L1",
-        "l2": "L2",
-        "l3": "L3"
       }
     }
   },
@@ -1012,48 +922,6 @@
             "description": "Operation mode är standby, men {device} håller laddning {input} W, urladdning {output} W, satta av något annat än denna integration: en annan automation, Zendure-appen, en styrning i enheten eller en annan Home Assistant. I standby sätter denna integration inga egna gränser: byte till standby skickar ett stopp, och en start av Home Assistant i standby skriver ingenting. Batteriet behåller alltså den gräns det fick. Vill du stoppa batteriet, välj själv standby igen eller en annan Operation mode. Knappen nedan skickar ingenting till batteriet; den döljer bara detta meddelande så länge batteriet stannar i standby, till exempel på en andra Home Assistant. Kommer gränsen tillbaka styr något annat: se dokumentationen om en andra styrning."
           }
         }
-      }
-    }
-  },
-  "config_subentries": {
-    "battery": {
-      "entry_type": "Batteri",
-      "initiate_flow": {
-        "user": "Lägg till batteri"
-      },
-      "step": {
-        "user": {
-          "title": "Lägg till ett batteri",
-          "description": "Ett batteri från denna integration som ännu inte hör till klustret. Flera batterier får dela en fas.",
-          "data": {
-            "battery_entry": "Batteri",
-            "phase": "Fas",
-            "priority": "Prioritet",
-            "max_share": "Största andel"
-          },
-          "data_description": {
-            "priority": "1 till 9. Den högsta är primary; vid lika det snabbast uppmätta batteriet.",
-            "max_share": "Högsta effekt i watt som detta batteri tar på sig i gruppen, i båda riktningarna. 0 = dess eget maximum."
-          }
-        },
-        "reconfigure": {
-          "title": "Batteri under klustret",
-          "description": "Fas, prioritet och det mesta detta batteri får leverera eller ta upp i gruppen.",
-          "data": {
-            "phase": "Fas",
-            "priority": "Prioritet",
-            "max_share": "Största andel"
-          },
-          "data_description": {
-            "priority": "1 till 9. Den högsta är primary; vid lika det snabbast uppmätta batteriet.",
-            "max_share": "Högsta effekt i watt som detta batteri tar på sig i gruppen, i båda riktningarna. 0 = dess eget maximum."
-          }
-        }
-      },
-      "abort": {
-        "no_free_battery": "Alla batterier hör redan till klustret.",
-        "cluster_full": "Klustret har redan {max} batterier, det högsta antalet.",
-        "reconfigure_successful": "Sparat."
       }
     }
   }

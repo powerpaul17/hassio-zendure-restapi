@@ -833,8 +833,7 @@ class BatteryMeasure:
         return int(self.switching.get("relay", {}).get("total", 0))
 
     def switching_summary(self, today: str) -> dict[str, Any]:
-        """Both counters in brief, for a copy of a Virtual cluster that has no
-        entities for them (v1.7.5): totals, and today's counts while the stored
+        """Both counters in brief: totals, and today's counts while the stored
         day is today. Reads only; the day turns over on the next count."""
         sk = self.switching.get("skipped", {})
         rl = self.switching.get("relay", {})

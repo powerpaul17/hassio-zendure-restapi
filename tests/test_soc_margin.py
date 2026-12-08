@@ -25,8 +25,6 @@ def data(level, soc_limit=0, input_limit=0, min_soc=100, soc_set=1000):
 
 def controller():
     c = make_controller(C.MODE_SMART_MATCHING)
-    c.settings.coordinated = False
-    c.settings.group = None
     return c
 
 
@@ -86,16 +84,6 @@ def test_a_device_limit_of_another_size_stays_after_an_own_write():
     assert c._rest_limits(data(50, soc_limit=0, input_limit=50)) == [("inputLimit", 0), ("outputLimit", 0)]
 
 
-def test_a_secondary_at_empty_stops_the_charge_its_cluster_ended():
-    """Cluster gave 50 W, then rest: the secondary writes the limit back to 0 (v1.8.7)."""
-    c = controller()
-    c._set_state = lambda *a, **k: None
-    c._last_written["inputLimit"] = C.deque([(50, "follow")], maxlen=C.WRITE_HISTORY)
-    c.follow_direction, c.follow_limit = "none", 0
-    asyncio.run(c._apply_follow(data(4, soc_limit=2, min_soc=50, input_limit=50)))
-    assert any(("inputLimit", 0) in request for request in sent(c))
-
-
 def test_soc_protection_charges_on_to_min_soc_plus_five(monkeypatch):
     c = controller()
     c._cap = lambda d, charging: 800
@@ -120,14 +108,10 @@ def test_soc_protection_charges_on_to_min_soc_plus_five(monkeypatch):
     assert run(15) is False and not c._protecting
 
 
-def test_soc_protection_stands_down_in_standby_and_in_a_cluster():
+def test_soc_protection_stands_down_in_standby():
     c = controller()
     c._protecting = True
     assert asyncio.run(c._handle_soc_protection(data(9), C.MODE_STANDBY)) is False
-    assert not c._protecting
-    c._protecting = True
-    c.settings.coordinated = True
-    assert asyncio.run(c._handle_soc_protection(data(9), C.MODE_SMART_MATCHING)) is False
     assert not c._protecting
 
 

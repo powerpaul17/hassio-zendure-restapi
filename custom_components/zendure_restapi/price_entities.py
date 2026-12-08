@@ -38,7 +38,6 @@ from .const import (
     PRICE_STATUS_NO_PLAN,
     PRICE_STATUS_NO_PRICE,
     PRICE_STATUS_OFF,
-    PRICE_STATUS_PAUSED,
     decision_choice,
     CONF_DEVICE_NAME,
     DOMAIN,
@@ -458,7 +457,7 @@ class PlanSensor(PriceEntity, SensorEntity):
         if decision in (DECISION_BANDS, DECISION_TARIFF):
             return decision
         status = getattr(self._price, "status", None)
-        if status in (PRICE_STATUS_NO_PRICE, PRICE_STATUS_NO_PLAN, PRICE_STATUS_OFF, PRICE_STATUS_PAUSED):
+        if status in (PRICE_STATUS_NO_PRICE, PRICE_STATUS_NO_PLAN, PRICE_STATUS_OFF):
             return status
         return "planning"
 

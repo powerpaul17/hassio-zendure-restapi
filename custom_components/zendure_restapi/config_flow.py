@@ -61,7 +61,6 @@ from .const import (
     MIN_SCAN_INTERVAL,
     OPT_CREATE_DASHBOARD,
     OPT_REBUILD_DASHBOARD,
-    OPT_RESET_COPIES,
     OPT_RESET_SETTINGS,
     BATTERY_RESET_KEYS,
     OPT_SOLAR_ENERGY,
@@ -73,31 +72,6 @@ from .const import (
     PRICE_CONTAINS_OPTIONS,
     PRICE_DEVICE_NAME,
     ZEROCONF_HOMEWIZARD,
-    CONF_MAX_SHARE,
-    CONF_PHASE,
-    CONF_PRIORITY,
-    CLUSTER_DEVICE_NAME,
-    CLUSTER_UNIQUE_ID,
-    DEFAULT_PRIORITY,
-    DEVICE_TYPE_CLUSTER,
-    DEVICE_TYPE_VIRTUAL,
-    CONF_SOURCE_BATTERY,
-    VIRTUAL_DEVICE_NAME,
-    VIRTUAL_UNIQUE_ID,
-    MODE_FOLLOW_SOURCE,
-    VIRTUAL_DEFAULTS,
-    EXTERNAL_NONE,
-    MODE_STANDBY,
-    OPT_CHARGE_BUFFER,
-    OPT_DISCHARGE_BUFFER,
-    OPT_EXTERNAL_METER,
-    OPT_METER_SOURCE,
-    OPT_OPERATION_MODE,
-    OPT_START_CHARGE_AT,
-    OPT_START_DISCHARGE_AT,
-    MAX_MEMBERS,
-    PHASES,
-    SUBENTRY_BATTERY,
 )
 from .hadevice import Candidate, MeterPlan, fast_route, plan as device_plan, summary
 from .p1meter import ADAPTERS, HaSensorMeter, state_power
@@ -126,115 +100,12 @@ def _contains_selector() -> selector.SelectSelector:
         )
     )
 
-def _phase_selector(with_none: bool = False, phases: tuple[str, ...] = PHASES) -> selector.SelectSelector:
-    """L1, L2, L3 — and `none` where a battery may stay out."""
-    options = (["none"] if with_none else []) + list(phases)
-    return selector.SelectSelector(
-        selector.SelectSelectorConfig(
-            options=options,
-            translation_key="phase",
-            mode=selector.SelectSelectorMode.DROPDOWN,
-        )
-    )
-
 
 def battery_label(entry: config_entries.ConfigEntry) -> str:
     """A battery entry by title and the last four of its serial number: two of
     the same model have the same title."""
     sn = str(entry.data.get(CONF_SN) or "")
     return f"{entry.title} (…{sn[-4:]})" if sn else entry.title
-
-
-def member_subentry(
-    battery: config_entries.ConfigEntry, phase: str, priority: int, max_share: int
-) -> config_entries.ConfigSubentryData:
-    """The subentry of one battery under the cluster."""
-    return config_entries.ConfigSubentryData(
-        data={
-            CONF_BATTERY_ENTRY: battery.entry_id,
-            CONF_PHASE: phase,
-            CONF_PRIORITY: int(priority),
-            CONF_MAX_SHARE: int(max_share),
-        },
-        subentry_type=SUBENTRY_BATTERY,
-        title=f"{battery_label(battery)} · {phase.upper()}",
-        unique_id=battery.entry_id,
-    )
-
-
-class BatterySubentryFlow(config_entries.ConfigSubentryFlow):
-    """Add a battery to the cluster, or change its phase, priority and Max share."""
-
-    def _taken(self) -> set[str]:
-        """Batteries already under the cluster. Phases are not taken: several
-        batteries may share one (v1.7.2)."""
-        entry = self._get_entry()
-        return {
-            str(sub.data.get(CONF_BATTERY_ENTRY))
-            for sub in entry.subentries.values()
-            if sub.subentry_type == SUBENTRY_BATTERY
-        }
-
-    @staticmethod
-    def _fields(phases: tuple[str, ...], data: dict[str, Any]) -> dict[Any, Any]:
-        return {
-            vol.Required(CONF_PHASE, default=data.get(CONF_PHASE, phases[0])): _phase_selector(phases=phases),
-            vol.Required(CONF_PRIORITY, default=int(data.get(CONF_PRIORITY, DEFAULT_PRIORITY))): selector.NumberSelector(
-                selector.NumberSelectorConfig(min=1, max=9, step=1, mode=selector.NumberSelectorMode.BOX)
-            ),
-            vol.Required(CONF_MAX_SHARE, default=int(data.get(CONF_MAX_SHARE, 0))): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0, max=5000, step=50, unit_of_measurement="W", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-        }
-
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
-        taken = self._taken()
-        if len(taken) >= MAX_MEMBERS:
-            return self.async_abort(
-                reason="cluster_full", description_placeholders={"max": str(MAX_MEMBERS)}
-            )
-        free = [
-            e for e in self.hass.config_entries.async_entries(DOMAIN)
-            if e.data.get(CONF_DEVICE_TYPE, DEVICE_TYPE_BATTERY) == DEVICE_TYPE_BATTERY
-            and e.entry_id not in taken
-        ]
-        if not free:
-            return self.async_abort(reason="no_free_battery")
-        if user_input is not None:
-            battery = next(e for e in free if e.entry_id == user_input[CONF_BATTERY_ENTRY])
-            sub = member_subentry(
-                battery, user_input[CONF_PHASE], int(user_input[CONF_PRIORITY]), int(user_input[CONF_MAX_SHARE])
-            )
-            return self.async_create_entry(
-                title=sub["title"], data=sub["data"], unique_id=sub["unique_id"]
-            )
-        schema = {
-            vol.Required(CONF_BATTERY_ENTRY, default=free[0].entry_id): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[selector.SelectOptionDict(value=e.entry_id, label=battery_label(e)) for e in free],
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                )
-            ),
-            **self._fields(PHASES, {}),
-        }
-        return self.async_show_form(step_id="user", data_schema=vol.Schema(schema))
-
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> config_entries.SubentryFlowResult:
-        subentry = self._get_reconfigure_subentry()
-        if user_input is not None:
-            battery = self.hass.config_entries.async_get_entry(subentry.data.get(CONF_BATTERY_ENTRY))
-            data = {**subentry.data, **{
-                CONF_PHASE: user_input[CONF_PHASE],
-                CONF_PRIORITY: int(user_input[CONF_PRIORITY]),
-                CONF_MAX_SHARE: int(user_input[CONF_MAX_SHARE]),
-            }}
-            title = f"{battery_label(battery)} · {str(data[CONF_PHASE]).upper()}" if battery is not None else subentry.title
-            return self.async_update_and_abort(self._get_entry(), subentry, data=data, title=title)
-        return self.async_show_form(
-            step_id="reconfigure", data_schema=vol.Schema(self._fields(PHASES, dict(subentry.data)))
-        )
 
 
 class ProbeResult:
@@ -318,157 +189,11 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Choose what to add: a Zendure device, an external meter, price control
-        or, once there is no cluster yet, the battery cluster."""
+        """Choose what to add: a Zendure device, an external meter, or price control."""
         options = ["zendure", "external_meter", "ha_meter", "price_control"]
         if self._controller_targets():
             options.append("controller")
-        if not any(
-            e.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER
-            for e in self._async_current_entries(include_ignore=False)
-        ):
-            options.append("battery_cluster")
-        if not any(
-            e.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL
-            for e in self._async_current_entries(include_ignore=False)
-        ):
-            options.append("virtual_cluster")
         return self.async_show_menu(step_id="user", menu_options=options)
-
-    # ── Virtual cluster (v1.7.1) ───────────────────────────────────────────
-
-    def _has_kind(self, kind: str) -> bool:
-        """Whether an entry of this kind exists (v1.7.3).
-
-        A battery cluster and a Virtual cluster exclude each other: the
-        Virtual cluster is a test before buying, and with both a battery
-        could be a member of one and the source of the other, the copies
-        then following a mode the battery does not run.
-        """
-        if self.hass is None:
-            return False
-        return any(e.data.get(CONF_DEVICE_TYPE) == kind for e in self._async_current_entries(include_ignore=False))
-
-    async def async_step_virtual_cluster(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Copies of one battery under a cluster of their own, for testing.
-
-        The buffers and thresholds start as the real battery's, so the copy
-        regulates as the original does; the group follows the real battery's
-        Operation mode until another is chosen.
-        """
-        await self.async_set_unique_id(VIRTUAL_UNIQUE_ID)
-        self._abort_if_unique_id_configured()
-        if self._has_kind(DEVICE_TYPE_CLUSTER):
-            return self.async_abort(reason="cluster_exclusive")
-        batteries = self._batteries()
-        if not batteries:
-            return self.async_abort(reason="no_battery")
-        labels = {battery_label(e): e for e in batteries}
-        if user_input is not None and user_input.get(CONF_SOURCE_BATTERY) in labels:
-            source = labels[user_input[CONF_SOURCE_BATTERY]]
-            # The controller settings live on the regulation entry since v1.10.0.
-            controller = self._controller_for(source.entry_id)
-            source_options = controller.options if controller is not None else source.options
-            copied = {
-                key: source_options[key]
-                for key in (OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER, OPT_START_CHARGE_AT, OPT_START_DISCHARGE_AT)
-                if key in source_options
-            }
-            return self.async_create_entry(
-                title=VIRTUAL_DEVICE_NAME,
-                data={
-                    CONF_DEVICE_TYPE: DEVICE_TYPE_VIRTUAL,
-                    CONF_DEVICE_NAME: VIRTUAL_DEVICE_NAME,
-                    CONF_SOURCE_BATTERY: source.entry_id,
-                },
-                options={**copied, **VIRTUAL_DEFAULTS, OPT_OPERATION_MODE: MODE_FOLLOW_SOURCE},
-            )
-        names = list(labels)
-        schema = vol.Schema({
-            vol.Required(CONF_SOURCE_BATTERY, default=names[0]): selector.SelectSelector(
-                selector.SelectSelectorConfig(options=names, mode=selector.SelectSelectorMode.DROPDOWN)
-            ),
-        })
-        return self.async_show_form(step_id="virtual_cluster", data_schema=schema)
-
-    @classmethod
-    @callback
-    def async_get_supported_subentry_types(
-        cls, config_entry: config_entries.ConfigEntry
-    ) -> dict[str, type[config_entries.ConfigSubentryFlow]]:
-        """Batteries are subentries of the cluster (v1.7.0); nothing else has any."""
-        if config_entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER:
-            return {SUBENTRY_BATTERY: BatterySubentryFlow}
-        return {}
-
-    # ── Battery cluster (v1.7.0) ─────────────────────────────────────
-
-    async def async_step_battery_cluster(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Up to six batteries as one system, on any phase (v1.7.2: four; v1.7.3: six).
-
-        One field per battery, named after it, with its phase or `none`. The
-        phase is a label: several batteries may share one. The
-        settings that steer are taken from the first battery chosen, so an
-        installation that was tuned keeps its buffers and thresholds; the
-        group starts in standby.
-        """
-        await self.async_set_unique_id(CLUSTER_UNIQUE_ID)
-        self._abort_if_unique_id_configured()
-        if self._has_kind(DEVICE_TYPE_VIRTUAL):
-            return self.async_abort(reason="cluster_exclusive")
-        batteries = self._batteries()
-        if not batteries:
-            return self.async_abort(reason="no_battery")
-        labels = {battery_label(e): e for e in batteries}
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            chosen = [
-                (labels[label], phase) for label, phase in user_input.items()
-                if label in labels and phase in PHASES
-            ]
-            if not chosen:
-                errors["base"] = "no_member"
-            elif len(chosen) > MAX_MEMBERS:
-                errors["base"] = "too_many_batteries"
-            else:
-                first = chosen[0][0]
-                # The controller settings live on the regulation entry since v1.10.0.
-                controller = self._controller_for(first.entry_id)
-                source_options = controller.options if controller is not None else first.options
-                copied = {
-                    key: source_options[key]
-                    for key in (
-                        OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER, OPT_START_CHARGE_AT,
-                        OPT_START_DISCHARGE_AT, OPT_METER_SOURCE, OPT_EXTERNAL_METER,
-                    )
-                    if key in source_options
-                }
-                return self.async_create_entry(
-                    title=CLUSTER_DEVICE_NAME,
-                    data={
-                        CONF_DEVICE_TYPE: DEVICE_TYPE_CLUSTER,
-                        CONF_DEVICE_NAME: CLUSTER_DEVICE_NAME,
-                    },
-                    options={**copied, OPT_OPERATION_MODE: MODE_STANDBY},
-                    subentries=[
-                        member_subentry(battery, phase, DEFAULT_PRIORITY, 0)
-                        for battery, phase in chosen
-                    ],
-                )
-        fields: dict[Any, Any] = {}
-        for index, label in enumerate(labels):
-            default = PHASES[index] if index < len(PHASES) else "none"
-            fields[vol.Required(label, default=default)] = _phase_selector(with_none=True)
-        return self.async_show_form(
-            step_id="battery_cluster",
-            data_schema=vol.Schema(fields),
-            errors=errors,
-            description_placeholders={"max": str(MAX_MEMBERS)},
-        )
 
     async def async_step_ha_meter(
         self, user_input: dict[str, Any] | None = None
@@ -485,24 +210,8 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         ]
 
     def _price_targets(self) -> list[config_entries.ConfigEntry]:
-        """What Price Control can steer: a battery, or since v1.8.0 a battery
-        cluster or a Virtual cluster. The batteries first, as before."""
-        clusters = [
-            e for e in self._async_current_entries(include_ignore=False)
-            if e.data.get(CONF_DEVICE_TYPE) in (DEVICE_TYPE_CLUSTER, DEVICE_TYPE_VIRTUAL)
-        ]
-        return [*self._batteries(), *clusters]
-
-    def _controller_for(self, battery_id: str) -> config_entries.ConfigEntry | None:
-        """The regulation entry of a battery, if there is one."""
-        if self.hass is None:
-            return None
-        return next(
-            (e for e in self._async_current_entries(include_ignore=False)
-             if e.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CONTROLLER
-             and e.data.get(CONF_DEVICE_ENTRY) == battery_id),
-            None,
-        )
+        """What Price Control can steer: a battery."""
+        return self._batteries()
 
     def _controller_targets(self) -> list[config_entries.ConfigEntry]:
         """The batteries that do not yet have a regulation entry."""
@@ -557,7 +266,7 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_price_control(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Price control for one battery or a cluster: which one, which price sensor."""
+        """Price control for one battery: which one, which price sensor."""
         batteries = self._price_targets()
         if not batteries:
             return self.async_abort(reason="no_battery")
@@ -1035,10 +744,6 @@ class ZendureOptionsFlow(config_entries.OptionsFlow):
         entry = self.config_entry
         if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_PRICE:
             return await self.async_step_price(user_input)
-        if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_CLUSTER:
-            return await self.async_step_cluster(user_input)
-        if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_VIRTUAL:
-            return await self.async_step_virtual(user_input)
         if entry.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_EXTERNAL:
             if entry.data.get(CONF_METER_PLAN):
                 return await self.async_step_device(user_input)
@@ -1080,85 +785,13 @@ class ZendureOptionsFlow(config_entries.OptionsFlow):
                 ] = selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor", device_class=device_class)
                 )
-            # One tick since v1.7.4, as on a cluster: Rebuild dashboard makes it
+            # One tick since v1.7.4: Rebuild dashboard makes it
             # when it is gone and replaces it when it is there. Create the
             # dashboard stays an option when the battery is added.
-            # Reset settings above Rebuild dashboard (v1.7.4), as on a Virtual cluster.
+            # Reset settings above Rebuild dashboard (v1.7.4).
             fields[vol.Optional(OPT_RESET_SETTINGS, default=False)] = bool
             fields[vol.Optional(OPT_REBUILD_DASHBOARD, default=False)] = bool
         return self.async_show_form(step_id="init", data_schema=vol.Schema(fields))
-
-    async def async_step_cluster(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Battery cluster: which external meter the group steers on.
-
-        Everything else is an entity on the cluster; the batteries are its
-        subentries (Add battery, Reconfigure, Delete).
-        """
-        entry = self.config_entry
-        externals = [
-            e for e in self.hass.config_entries.async_entries(DOMAIN)
-            if e.data.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_EXTERNAL
-        ]
-        if user_input is not None:
-            self._rebuild(user_input)
-            return self.async_create_entry(title="", data={**entry.options, **user_input})
-        current = entry.options.get(OPT_EXTERNAL_METER) or (
-            externals[0].entry_id if len(externals) == 1 else EXTERNAL_NONE
-        )
-        if current != EXTERNAL_NONE and current not in {e.entry_id for e in externals}:
-            current = EXTERNAL_NONE
-        schema = vol.Schema(
-            {
-                vol.Required(OPT_EXTERNAL_METER, default=current): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=[selector.SelectOptionDict(value=e.entry_id, label=e.title) for e in externals]
-                        + [selector.SelectOptionDict(value=EXTERNAL_NONE, label="none")],
-                        mode=selector.SelectSelectorMode.DROPDOWN,
-                    )
-                ),
-                vol.Optional(OPT_REBUILD_DASHBOARD, default=False): bool,
-            }
-        )
-        return self.async_show_form(step_id="cluster", data_schema=schema)
-
-    def _rebuild(self, user_input: dict[str, Any]) -> None:
-        """Rebuild the cluster dashboard when asked; the tick is not stored (v1.7.3)."""
-        if user_input.pop(OPT_REBUILD_DASHBOARD, False):
-            from .cluster_dashboard import async_rebuild
-
-            self.hass.async_create_task(async_rebuild(self.hass, self.config_entry))
-
-    async def async_step_virtual(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Virtual cluster: its settings are entities; here Reset and the dashboard (v1.7.3).
-
-        These are deliberate steps, so they live here and not as tiles on the
-        dashboard. None of the ticks is stored. *Reset settings* (v1.7.3) goes
-        first and at once, so the options this step saves are the reset ones;
-        when it changes the number of copies the entry sets up again and the
-        copies start afresh, so *Reset* then has nothing left to do.
-        """
-        entry = self.config_entry
-        if user_input is not None:
-            vc = self.hass.data.get(DOMAIN, {}).get(entry.entry_id)
-            reset_copies = user_input.pop(OPT_RESET_COPIES, False)
-            reset_settings = user_input.pop(OPT_RESET_SETTINGS, False)
-            starts_again = False
-            if reset_settings and vc is not None and hasattr(vc, "reset_settings"):
-                starts_again = vc.reset_settings()
-            if reset_copies and not starts_again and vc is not None and hasattr(vc, "async_reset"):
-                self.hass.async_create_task(vc.async_reset())
-            self._rebuild(user_input)
-            return self.async_create_entry(title="", data=dict(entry.options))
-        schema = vol.Schema({
-            vol.Optional(OPT_RESET_COPIES, default=False): bool,
-            vol.Optional(OPT_RESET_SETTINGS, default=False): bool,
-            vol.Optional(OPT_REBUILD_DASHBOARD, default=False): bool,
-        })
-        return self.async_show_form(step_id="virtual", data_schema=schema)
 
     async def async_step_price(
         self, user_input: dict[str, Any] | None = None

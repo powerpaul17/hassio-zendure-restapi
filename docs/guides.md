@@ -16,7 +16,6 @@ Start from your contract and your meter; the rest can stay at its default until 
 | A price sensor without a price list | set by the price bands | on, *Decision* `Price bands` | [Price control](../README2.md#price-control) |
 | Only zero on the meter, nothing else | `smart_matching` | off | [How the controller works](../README2.md#how-the-controller-works) |
 | An own planner or energy manager | set by your planner | off | [below](#an-own-planner) |
-| Several batteries | set the mode on the cluster, not on the batteries | on the cluster, if wanted | [Battery cluster](cluster.md) |
 
 **Settings to leave alone at first.** *Start after*, *Stop after* and *Raise after* keep short peaks (a kettle, a boiling-water tap, a pulsing hob) away from the battery, and the stop limits keep it out of the range where the converter's own loss takes most of the energy. The defaults come from measurement; change one at a time and look at *Skipped peaks*, *Followed peaks* and *Relay switches* the next day ([Stopping at low demand](../README2.md#stopping-at-low-demand), [docs/low_demand.md](low_demand.md)). The *Trim threshold* adapts to the noise of your meter by itself.
 
@@ -28,13 +27,12 @@ Start from your contract and your meter; the rest can stay at its default until 
 
 The integration can be the hands of a planner that runs elsewhere: an automation of your own, a day-ahead optimizer, a home energy manager. The planner decides what to do and when; the integration does it, fast and with the safety rules of the device.
 
-- **Switch Price Control off** for that battery or cluster, so the two do not both set the Operation mode.
+- **Switch Price Control off** for that battery, so the two do not both set the Operation mode.
 - **Set the Operation mode**, nothing else. `quick_charge` and `quick_discharge` for a block at full power (capped by *Max charge power* and *Max discharge power*), `smart_matching` to hold the grid at zero, `smart_charge_only` or `smart_discharge_only` for one direction only, `standby` to rest. For a fixed setpoint use `manual` with *Manual power*: a positive value charges, a negative one discharges.
 - **Do not write the battery's limits yourself** while the integration steers it. Two controllers on one battery fight each other; the integration notices it and turns on *Second controller* with a repair ([Before you start](../README2.md#before-you-start)).
 - **Write only on a change.** Setting the same mode again does nothing, but a planner that switches every minute costs a start each time, and a smart mode waits *Start after* before it starts from standstill.
 - **SOC protection:** `off` when your planner charges at the lower bound itself; otherwise `direct`, so an empty battery is not left there.
 - **Plan for the planner failing.** When it stops, the battery keeps the last mode it was given, for hours if need be. Let your automation fall back to `smart_matching` or `standby` when its plan is older than it should be.
-- **Several batteries:** set the Operation mode of the cluster; it shares the work over the batteries itself ([Battery cluster](cluster.md)).
 - **Wear in your own sums:** the day plan of Price Control counts wear per kWh taken from the cells when discharging; charging carries none. Count it on one side only in your planner too, or you count it twice.
 
 <a id="large-loads"></a>
