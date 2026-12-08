@@ -59,6 +59,21 @@ def _soc_bounds(data: dict[str, Any]) -> tuple[bool, bool]:
     return flag == SOC_LIMIT_UPPER, flag == SOC_LIMIT_LOWER
 
 
+def _solar_watts(data: dict[str, Any]) -> float:
+    """The PV power the device reports on its own DC inputs, in watts.
+
+    A device without panels reports no ``solarInputPower``; a missing or
+    unreadable value reads as zero, which is what an AC-coupled model (whose
+    panels sit behind an external inverter) also reports. While the output is
+    closed the PV still feeds the battery, so this reads the generation even at
+    the lower SOC bound, where it is what lets the pass-through open.
+    """
+    try:
+        return max(0.0, float(data.get("solarInputPower") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _soc_percent(data: dict[str, Any], key: str, scale: float) -> float | None:
     """A state of charge in percent: electricLevel as is, minSoc and socSet in tenths."""
     try:
@@ -226,6 +241,22 @@ class ProtectionMixin:
                     _LOGGER.debug("No import periods from price control", exc_info=True)
                     return []
         return []
+
+    def _discharge_open(self, data: dict[str, Any]) -> bool:
+        """Whether the discharge direction may open, PV pass-through included.
+
+        At the lower SOC bound the device closes discharging, and with it the
+        AC output that carries a device's own PV to the house. Since the BMS
+        still refuses to draw from the cells, the bound is not protecting the
+        battery there — it only blocks the PV. So with PV on its own inputs the
+        discharge direction stays open, letting the PV pass through while the
+        empty battery stays put. A device without panels reports no
+        ``solarInputPower``, so nothing changes for the AC-coupled models.
+        """
+        _, empty = self._bounds(data)
+        if not empty:
+            return True
+        return _solar_watts(data) > 0
 
     def _bounds(self, data: dict[str, Any]) -> tuple[bool, bool]:
         """(full, empty) as this battery must respect them."""

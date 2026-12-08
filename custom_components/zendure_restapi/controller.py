@@ -900,11 +900,11 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # loop kept ordering into a battery that accepted nothing — 59 trim
         # writes in a quarter of an hour at 100 %, a discharge limit averaging
         # 1353 W at 5 % while nothing flowed — and reported "within 10 W".
-        full, empty = self._bounds(data)
+        full, _ = self._bounds(data)
         mode_charge = mode in (MODE_SMART_MATCHING, MODE_SMART_CHARGE)
         mode_discharge = mode in (MODE_SMART_MATCHING, MODE_SMART_DISCHARGE)
         allow_charge = mode_charge and not full
-        allow_discharge = mode_discharge and not empty
+        allow_discharge = mode_discharge and self._discharge_open(data)
 
         # Both thresholds are a distance from zero, expressed as a positive
         # number of watts. Which side of zero is in the name, not in the sign:
