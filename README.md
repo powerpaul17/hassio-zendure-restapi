@@ -1,199 +1,73 @@
 # Zendure RestAPI – Home Assistant Integration
 
-[![Zero export](https://img.shields.io/badge/zero-export-2ea44f.svg)](#why-this-integration) [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://hacs.xyz) [![GitHub Release](https://img.shields.io/github/release/windsurf/hassio-zendure-restapi.svg)](https://github.com/windsurf/hassio-zendure-restapi/releases) [![100% local](https://img.shields.io/badge/100%25-local-brightgreen.svg)](#why-this-integration) [![Works with HomeWizard](https://img.shields.io/badge/works%20with-HomeWizard%20P1-1e90ff.svg)](#-supported-meters) [![Dynamic tariffs](https://img.shields.io/badge/dynamic-tariffs-f5a623.svg)](#-price-control) [![Day plan: dynamic programming](https://img.shields.io/badge/day%20plan-dynamic%20programming-8a2be2.svg)](README2.md#why-dynamic-programming)
+**Local control of a Zendure SolarFlow battery in Home Assistant, in three steps.** No cloud account, no MQTT broker, no YAML package. Install from HACS, add the battery, select an operation mode.
 
-🇳🇱 [Nederlandse versie](README.nl.md) · 🇩🇪 [Deutsche Version](README.de.md)
+**Objective.** The integration optimises two competing goals. The first is the lowest electricity bill: hold the grid exchange at zero, so no energy is exported that the battery could have stored, and none is imported that the battery could have delivered. The second is the lowest cost per kilowatt-hour delivered: a battery is a capital investment that degrades with each relay switch, each direction change and each watt lost in conversion, so the same hardware should deliver as many kilowatt-hours as possible over its service life.
 
-**Your Zendure SolarFlow battery in Home Assistant, 100% local, in three steps.** No cloud account, no MQTT broker, no YAML packages to copy. Install it from HACS, add your battery, pick a mode: that's it.
+**Zero-export control, once per second.** A fast loop reads the grid meter once per second and corrects symmetrically around zero: surplus PV is stored, household demand is served from the battery, without oscillating between the two.
 
-**🎯 What this integration aims at.** Two goals, weighed against each other. The lowest bill: hold the grid at zero, so nothing is spilled to the grid that the battery could have stored and nothing drawn from it that the battery could have delivered. The lowest cost per kWh delivered: a battery is an investment that wears with every relay switch, every turn and every watt lost in conversion, so the same hardware should deliver as many kWh as it can over its life.
+**Fixed-price contract with solar panels.** `smart_matching` alone charges from surplus PV and discharges to offset household load in the evening; no price sensor is required. [Details](./README2.md#on-a-fixed-price-contract).
 
-**⚖️ Zero export? Once a second.** The battery holds your grid connection at zero. A fast loop reads your meter every second and corrects evenly on both sides of zero: what your solar panels would send to the grid goes into the battery, and what the house would take from the grid comes out of it, without swinging from one to the other. Why it pays: a kWh you export earns less than a kWh you import costs — and once net metering ends, exporting can even cost you. Every kWh kept at home is worth the full import price.
+**Dynamic tariff.** Price Control schedules charging and discharging per quarter of an hour over today's and tomorrow's prices, accounting for conversion losses and wear, with or without net metering. No automation required.
 
-**☀️ Fixed-price contract with solar panels? Supported.** No price sensor, no Price Control: `smart_matching` soaks up your solar surplus and gives it back to the house in the evening. When net metering ends (the Netherlands, 2027) and your supplier charges feed-in costs, every kWh you store instead of export is worth almost the full import price. [More](./README2.md#on-a-fixed-price-contract)
+**Supported meters.** A HomeWizard P1 meter is sufficient on its own; no Zendure meter is required. YouLess, EcoTracker, Shelly Pro 3EM, the Zendure meters and others are supported.
 
-**💶 Dynamic tariff? Built in.** Zonneplan, Tibber, Frank Energie, Vattenfall, Essent or any other supplier: Price Control plans charging and discharging per quarter of an hour over today's and tomorrow's prices, with losses and wear in the sum. Net metering included while it lasts. Switch it on — no automation to write.
+![<image of the dashboard>](images/dashboard.png)
 
-**🔌 Works with HomeWizard, and others.** Already have a HomeWizard P1 meter? That is all you need — no Zendure meter required. YouLess, EcoTracker, Shelly Pro 3EM, the Zendure meters and others work too.
+_`smart_matching` stores surplus PV in the battery: it charges at 902 W while the controller keeps the grid within 10 W of zero, steering on the external meter. The integration generates this dashboard, with two additional views: Price Control and History._
 
-![\<image of the dashboard\>](images/dashboard.png)
-
-*`smart_matching` puts the solar surplus into the battery: it charges at 902 W and the controller keeps the grid within 10 W of zero, steering on the external meter. The integration creates this dashboard for you, with two more views: Price Control and History.*
-
-**Quick start below** · full details in the [Technical reference](#-technical-reference)
+**Quick start below** · full detail in the [Technical reference](#technical-reference).
 
 ---
 
-## 📌 Supported products
+## Get started
 
-| Device | Status |
-|---|---|
-| **SolarFlow 3000 Mix AC+** | ✅ Tested daily by the author |
-| **SolarFlow 4000 Mix AC+** | ✅ Supported — same platform and battery as the 3000 Mix |
-| **SolarFlow 2400 AC** | ✅ Tested by a user — read-out and `smart_matching` confirmed |
-| **SolarFlow 2400 AC+** | ✅ Tested by a user — read-out with a Zendure Smart Meter 3CT |
-| **SolarFlow 1600 AC+** | ✅ Supported — same AC-coupled design as the 2400 AC |
-| **SolarFlow 800 · 800 Plus · 800 Pro · 800 Pro 2 · 2400 Pro** | 🧪 Works, smart modes experimental (solar panels on the device) |
-| **SolarFlow 4000 Mix Pro** | 🧪 Works, smart modes experimental (solar panels on the device) |
-| Hyper 2000 · Hub 1200/2000 · AIO 2400 · Ace 1500 | ❌ No local API on these models |
+**1. Enable the local API and disable Zendure's own control** — under EN 18031 the API is off by default. In the Zendure app:
 
-**🙋 Own a model marked ✅ or 🧪? You are exactly who this project needs.** Install it, and if anything looks off — or if it all just works — open a [New model report](https://github.com/windsurf/hassio-zendure-restapi/issues/new?template=new_model.yml) with the diagnostics download attached. One report is enough to move a model from 🧪 to ✅.
+- add **HEMS** — this enables the local API;
+- on the device page, switch **Add to HEMS** off — so Zendure's own control does not interfere. Other methods and the app's power settings: [Before you start](./README2.md#before-you-start).
 
----
-
-## 🔌 Supported meters
-
-The battery needs to know what your home draws from or returns to the grid. Use the meter you already have.
-
-| Meter | Status |
-|---|---|
-| **HomeWizard P1 meter** (local API v1) | ✅ **Works with HomeWizard** — found automatically on your network; documented local API, read every second |
-| **YouLess LS120** | ✅ Measured by the author — sees every load step up to a second earlier than the Zendure meter |
-| **Zendure P1 meter** | ✅ Tested daily by the author |
-| **Zendure Smart Meter 3CT** | 🧪 Same API as the Zendure P1 meter |
-| **EcoTracker** (everHome) | 🧪 Documented local API, one reading per second |
-| **Shelly Pro 3EM** (clamps on the grid connection) | ✅ Tested by a user as grid meter for the control loop, one reading per second |
-| **Any meter in Home Assistant** (Shelly, DSMR, SMA, Huawei, Zonneplan, …) | 🧪 Choose the device, its sensors are recognised (v1.6.5); steers only if it updates every second or two |
-
-Set it up in one go: **Add integration → Zendure RestAPI → External grid meter over IP**, choose your meter, enter its IP address. A HomeWizard P1 meter shows up under *Discovered* by itself. It becomes a device of its own with power, status and energy sensors, and since the **Meter source** select is on `auto`, the battery uses it straight away. HomeWizard: switch on *Local API* in the HomeWizard Energy app first.
-
-*Not affiliated with HomeWizard, YouLess, everHome or Shelly; these are compatibility notes.*
-
----
-
-<a id="why-this-integration"></a>
-
-## 💡 Why this integration
-
-- **100% local.** Talks straight to the battery's own HTTP server on your network. Keeps working when the internet or the Zendure cloud does not.
-- **Zero-export control, once a second.** A fast loop follows your meter every second; a slower one handles direction and safety. Built and tuned on measurements, not guesses.
-- **Seven operation modes** — from hands-off `standby` to `smart_matching`, charge-only, discharge-only, quick charge/discharge and manual. Drive them by hand, from Price Control or from your own automation.
-- **Dynamic tariffs, built in.** Price Control steers the battery on a cheap and an expensive price, on a day plan over the prices of today and tomorrow, or on a fixed tariff by day and night — see [Price control](#-price-control).
-- **Fixed-price contracts too.** With solar panels and a fixed price, `smart_matching` alone stores the surplus for the evening; no prices needed. Price Control's *Fixed tariff* switches between a day and a night mode by the sun.
-- **Keeps working when the web doesn't.** Control runs locally on your network, without a cloud. Prices can come from EPEX Spot or Nord Pool, which kept working while web services were offline for the PHP2Shell emergency patches, and Price Control holds the last prices it read through an outage (v1.6.9).
-- **Settings are entities.** Every setting survives a restart and can be changed live from the dashboard or an automation. Updates through HACS leave your own configuration alone.
-- **Your own meter.** HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM or Zendure — found on your network or added by IP, read directly once a second, not through a slower Home Assistant sensor. Or any power sensor Home Assistant already has.
-- **Safe by design.** No valid meter reading, no movement: the battery stops. Two batteries never fight over the same meter; each has its own controller, meter choice and price control.
-- **Low standby draw, measured.** Hands the battery back to its low-power state when there is nothing to do: about 5 W instead of 29–36 W (Backup mode `closed`), for every idle hour.
-- **Easy on the hardware.** Frequent adjustments are not written to the battery's permanent memory, so they do not wear it ([how](./README2.md#safety)).
-- **Leaves a full battery alone.** At the device's own SOC bounds nothing is ordered into the closed direction: a whole night at 100 % took two limit writes, and the status says why.
-- **Everything visible.** Ready-made dashboard, a controller status that says *why*, charge and discharge efficiency as sensors, and an optional per-second CSV trace for the curious.
-- **Every change measured before release.** Changes to the control loop are replayed against recorded per-second runs first; the measurements and the corrections to Zendure's documentation are public in the technical reference.
-- **Speaks your language.** Setup screens, entity names and states in English, Nederlands, Deutsch, Français, Italiano, Español, Português, Polski, Čeština, Svenska and Dansk.
-
----
-
-## 🚀 Get started
-
-**1. Enable the local API and switch Zendure's own control off** — under EN 18031 the API is off by default. In the Zendure app:
-- add **HEMS** — this switches the local API on;
-- on the device page, switch **Add to HEMS** off — so Zendure's own control stays out of the way. Other ways and the app's power settings: [Before you start](./README2.md#-before-you-start).
-
-Then exit the app. Check it from any browser: `http://<battery-ip>/properties/report` should show a result in JSON format: text in braces `{ … }` with `"properties"` in it.
+Then exit the app. Verify from a browser: `http://<battery-ip>/properties/report` should return JSON: text in braces `{ … }` containing `"properties"`.
 
 <img src="images/app_add_to_hems.png" width="300" alt="&lt;image of the Add to HEMS switch&gt;"> <img src="images/app_safe_power_setting.png" width="300" alt="&lt;image of the Safe power setting&gt;">
 
-*Left: **Add to HEMS** off on the device page. Right: the **Safe power setting** (hexagon icon at the top right of the HEMS page → Home settings), the ceiling for charging and discharging that Home Assistant does not raise.*
+_Left: **Add to HEMS** off on the device page. Right: the **Safe power setting** (hexagon icon at the top right of the HEMS page → Home settings), the charge and discharge ceiling that Home Assistant does not raise._
 
 **2. Install**
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=windsurf&repository=hassio-zendure-restapi&category=integration)
 
-Or by hand: on Home Assistant 2026.11 or later, **Settings → Marketplace**, search for **Zendure RestAPI** and install it. On earlier versions, **HACS**, search for **Zendure RestAPI**, download it and restart Home Assistant.
+Or manually: on Home Assistant 2026.11 or later, **Settings → Marketplace**, search for **Zendure RestAPI** and install. On earlier versions, **HACS**, search for **Zendure RestAPI**, download and restart Home Assistant.
 
 [![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=zendure_restapi)
 
-**3. Add your devices** Home Assistant usually finds the battery and the P1 meter by itself under **Settings → Devices & Services**. Otherwise add **Zendure RestAPI**, choose **Zendure battery** (the first option) and enter the IP address. The dashboard **Zendure RestAPI** appears in your sidebar by itself; an existing one is left alone. Set **Operation mode** to `smart_matching` and watch the grid go to zero.
+**3. Add the devices.** Home Assistant usually discovers the battery and the P1 meter under **Settings → Devices & Services**. Otherwise add **Zendure RestAPI**, select **Zendure battery** and enter the IP address. The dashboard **Zendure RestAPI** appears in the sidebar automatically; an existing dashboard is left unchanged. Set **Operation mode** to `smart_matching` and observe the grid reach zero.
 
-**One controller only.** Switch off whatever else steers the battery: Zendure's own control in the app (ZENKI — *Add to HEMS* off, or *Custom Mode* without rules), another integration, or a Home Assistant automation that sets the battery's mode or limits. Two controllers on one battery undo each other; the integration warns you with the *Second controller* sensor. See [Before you start](./README2.md#-before-you-start).
-
-**Your meter:** a HomeWizard P1 meter is offered under *Discovered*; click **Add**. Others: **Add integration → Zendure RestAPI → External grid meter over IP**, choose YouLess, EcoTracker, Shelly or Zendure and enter the IP address. A meter that is already in Home Assistant: add it with **Add integration → Zendure RestAPI → External grid meter from Home Assistant**; `auto` then picks it up. A Zendure P1 meter is found as a device of its own and needs nothing more.
+**One controller only.** Disable any other system that steers the battery: Zendure's own control in the app (ZENKI — _Add to HEMS_ off, or _Custom Mode_ without rules), another integration, or a Home Assistant automation that sets the battery's mode or limits. Two controllers on one battery cancel each other; the integration reports this via the _Second controller_ sensor. See [Before you start](./README2.md#before-you-start).
 
 ---
 
-<a id="operation-modes"></a>
+## Technical reference
 
-## 🎛️ Operation modes
+Everything else is in **[README2.md – Technical reference](./README2.md)**:
 
-The mode names stay the same in every language, so automations and documentation can refer to them.
-
-| Mode | What the battery does |
-|---|---|
-| `standby` | Nothing — stops once, then leaves the device alone |
-| `smart_matching` | Charges from surplus and discharges for demand, holding the grid at zero |
-| `smart_charge_only` | Only soaks up surplus, never discharges |
-| `smart_discharge_only` | Only covers demand, never charges |
-| `quick_charge` / `quick_discharge` | Full power, ignoring the meter |
-| `manual` | Follows a fixed setpoint |
-
-**Fixed-price contract with solar panels:** choose `smart_matching` and leave Price Control off; *Stop charging below* and *Stop discharging below* stay at their default of 50 W, so small surpluses and small demand are taken too. Or let Price Control switch by the sun: **Decision** on **Fixed tariff**, `smart_charge_only` by day and `smart_matching` by night ([Fixed tariff](./README2.md#fixed-tariff)). When storing pays: [On a fixed-price contract](./README2.md#on-a-fixed-price-contract).
+- [Supported products](./README2.md#supported-products) and [Tested setups](./README2.md#tested-setups) — confidence per model and its basis
+- [External meters](./README2.md#an-external-p1-meter) — HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM, Zendure 3CT
+- [Operation modes](./README2.md#how-the-controller-works) — the seven modes and when to use each
+- [Price control](./README2.md#price-control) — price bands, the day plan, and the fixed tariff
+- [How the controller works](./README2.md#how-the-controller-works) — the two loops, the bookkeeping, the safeguards
+- [Supported entities](./README2.md#supported-entities) and [The Energy dashboard](./README2.md#the-energy-dashboard)
+- [Measured diagnostics](./README2.md#measured-diagnostics) — efficiency, capacity, idle draw, meter delay
+- [Debug logging and the sample trace](./README2.md#debug-logging)
+- [Guides](./docs/guides.md) — choosing a mode for a contract, steering from an external planner, large loads
+- [Changelog](./README2.md#changelog)
 
 ---
 
-## 💶 Price control
+## More
 
-![\<image of the Price Control tab\>](images/dashboard_price.png)
-
-*The Price Control view: the day plan for today and tomorrow, measured up to now and planned after it, which quarters charge and which discharge, and the expected margin. With net metering on, the export price follows the import price.*
-
-Three ways to steer the battery, in a device of its own:
-
-- **Price bands** (called *Fixed prices* until v1.8.1) — at or below a **cheap price** the battery charges (from the grid, or from solar only), at or above an **expensive price** it discharges, in between it holds the grid at zero (the modes per band are yours to change). Any price sensor will do: EPEX Spot, Nord Pool, Zonneplan, Frank Energie or your own.
-- **Day plan** (new in v1.6.0) — over the prices of today and tomorrow from [EPEX Spot](https://github.com/mampfes/ha_epex_spot), Nord Pool or your supplier's own integration it works out per quarter of an hour whether to charge, discharge or neither, with separate import and export prices, conversion losses, wear and a minimum margin per kWh. By default it trades: charging and discharging at the battery's full power; the modes per band can make it cover the house only or charge from solar only. Ready for the end of Dutch net metering in 2027: switch *Net metering* off and the export price follows its own formula.
-- **Fixed tariff** (new in v1.8.2) — for a fixed-price contract, without a price sensor: a fixed import and export price, one mode by day and one by night, the day from sunrise plus an offset to sunset plus an offset. By default `smart_charge_only` by day and `smart_matching` by night, so the battery fills with solar surplus and covers the evening; both `standby` while net metering is on. The status advises *Stop charging below* from the two prices.
-
-Replayed on 30 days of a real installation, the day plan earned **€ 1.58 a day** — as much as a full home-energy planner on the same days.
-
-**Set it up in four steps:** EPEX Spot (or Nord Pool) and ApexCharts Card from HACS, Price Control with the *Market price* sensor on **Spot price excl. VAT**, **Decision** on **Day plan**, and your own tariff — walk-through in [Setting up spot prices](./README2.md#setting-up-spot-prices-for-the-day-plan). The day-ahead price is one price per country, so every dynamic contract works, whatever the supplier is called. In the Netherlands in 2026: *Import factor* 1.21, *Import surcharge* 0.1108481 (energy tax incl. VAT) + your supplier's purchase cost per kWh ([table](./README2.md#import-surcharge-per-supplier-netherlands)), and **Net metering** on until 1 January 2027; from 2027 the energy tax is 0.10648 incl. VAT, which you enter yourself, and **Net metering** goes off; other countries in [Your tariff](./README2.md#your-tariff). Without ApexCharts Card the day plan runs as usual; the dashboard shows a note instead of the chart.
-
-**Add it:** **Add integration → Zendure RestAPI → Price control**, choose the battery and your price sensor (none for the fixed tariff). The device **Price Control** appears next to your battery; switch it on there. Every setting can be changed live, on that device or in the *Price Control* tab of the dashboard.
-
-Off by default, and it writes the Operation mode only when its decision changes, so a mode set by hand holds. If an automation or planner of your own already steers the Operation mode, leave it off. Details in the [technical reference](./README2.md#-price-control).
-
----
-
-## 📏 Measured on the reference device
-
-SolarFlow 3000 Mix AC+, one internal pack. Method and raw figures in the technical reference.
-
-| | Measured |
-|---|---|
-| [Charge efficiency](./README2.md#conversion-efficiency) at 3 kW, AC → cells | **95.2 %** (three windows, 95.1–95.2 %) |
-| [Discharge losses](./README2.md#conversion-efficiency) | a fixed ~33 W plus 97.4 % conversion — 95 %+ at high power, 81–84 % at 100–200 W |
-| [Usable capacity](./README2.md#usable-capacity) | **8.8 kWh** at the cells; 9.3 kWh at the AC port for 0 → 100 % |
-| [Idle draw](./README2.md#-known-limitations) | 29–36 W while awake; about 5 W once `standby` lets the device sleep (Backup mode `closed`) |
-| [Zendure P1 meter delay](./README2.md#the-delay) | 0.4–1.1 s behind a YouLess on the same port; repeats its previous value in 28 % of the seconds |
-
----
-
-## 📖 Technical reference
-
-Everything this page leaves out is in **[README2.md – Technical reference](./README2.md)**:
-
-- [Supported products](./README2.md#-supported-products) — confidence per model and what it rests on
-- [Device support](./README2.md#device-support) — what differs between models, and why solar panels on the device are experimental
-- [How the controller works](./README2.md#-how-the-controller-works) — the two loops, the bookkeeping, the safeguards
-- [External meters](./README2.md#-an-external-p1-meter) — HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM, Zendure 3CT
-- [Languages](./README2.md#languages) — eleven, corrections welcome
-- [Supported entities](./README2.md#-supported-entities) and [The Energy dashboard](./README2.md#-the-energy-dashboard)
-- [Debug logging and the sample trace](./README2.md#-debug-logging)
-- [zenSDK and this integration](./README2.md#-zensdk-and-this-integration) — what Zendure's SDK lists, and what this integration adds and corrects
-- [Guides](./docs/guides.md) — choosing a mode for your contract, steering from an own planner, large loads
-- [Changelog](./README2.md#-changelog)
-
----
-
-**The 1.9 series** is about the **control** itself: when the battery starts, stops and turns between charging and discharging — starting on lasting demand, keeping its converter ready instead of switching the relay, turning only when it pays and steering only on fresh readings — with *Control cost* showing each day in money what the control could still have avoided. It builds on the day plan and the peak handling of the 1.8 series and leaves them as they are. Every rule is weighed on two goals: nothing spilled to the grid or drawn from it that the battery could have handled, and fewer relay switches, fewer turns and less conversion loss. Each version changes one rule and is replayed on recorded days before it ships. The [changelog](./README2.md#-changelog) says what changed and what stayed the same, and lists the earlier releases.
-
-**Latest release – v1.9.2:** a battery at rest starts after 3 s for a demand without a jump, such as sunset or a growing base load; a jump of 500 W or more, like a kettle, still waits *Start after*. **v1.9.1:** when a smart mode begins, after a restart or a change of Operation mode, a demand that is already there starts the battery at once instead of after *Start after*. **v1.9.0:** a battery that still runs a small limit is balanced until it ends, instead of standing unbalanced while it waits to start the other way; *Start after* counts on every meter reading, so the start time of an earlier peak no longer starts or reverses the battery on a single reading, and a start comes after 30 s instead of 30 to 40 s.
-
-<a id="more"></a>
-
-## 🔗 More
-
-- 🐞 [Issues](https://github.com/windsurf/hassio-zendure-restapi/issues) — bugs, questions and [model reports](https://github.com/windsurf/hassio-zendure-restapi/issues/new?template=new_model.yml).
-- 💬 [Forum topic](https://community.home-assistant.io/t/zendure-restapi-local-zero-export-control-for-solarflow-batteries/1029076) — questions, setups and experiences.
-- ⭐ Useful? A star on this repository helps others find it.
+- [Issues](https://github.com/windsurf/hassio-zendure-restapi/issues) — bugs, questions and [model reports](https://github.com/windsurf/hassio-zendure-restapi/issues/new?template=new_model.yml).
+- [Forum topic](https://community.home-assistant.io/t/zendure-restapi-local-zero-export-control-for-solarflow-batteries/1029076) — questions, setups and experiences.
 
 ---
 

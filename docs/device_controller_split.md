@@ -65,9 +65,6 @@ controller still distinguishes "the device refused several properties in one
 request" (fall back to one at a time) from "connection failed" (give up) — the
 same behaviour as before, without importing `api.py`.
 
-`VirtualApi` already matches the same shape, which is why the virtual cluster
-keeps working unchanged: it is simply another port.
-
 ## Target entry model
 
 ```
@@ -83,7 +80,7 @@ Config entry "controller"  device_entry_id, options (mode, buffers, prices…)
 
 A controller entry references a device entry by id. Without one it does not
 start; with a device that has no controller the battery is simply readable and
-writable by hand. Several controllers for one device are possible in principle
+writable manually. Several controllers for one device are possible in principle
 and are guarded by the existing "one battery steers the grid" claim.
 
 ## Migration without losing history
