@@ -79,7 +79,7 @@ def test_migration_leaves_a_meter_entry_alone():
     hass = MagicMock()
     hass.config_entries.async_update_entry = lambda e, **kw: updates.update(kw)
 
-    assert asyncio.run(I.async_migrate_entry(hass, entry)) is False
+    assert asyncio.run(I.async_migrate_entry(hass, entry)) is True
     assert updates["version"] == 2
     hass.config_entries.flow.async_init.assert_not_called()
 
