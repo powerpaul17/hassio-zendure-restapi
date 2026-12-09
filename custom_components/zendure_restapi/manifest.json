@@ -1,15 +1,13 @@
 {
   "domain": "zendure_restapi",
   "name": "Zendure RestAPI",
-  "codeowners": [
-    "@windsurf"
-  ],
+  "codeowners": ["@windsurf", "@powerpaul17"],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/windsurf/hassio-zendure-restapi",
+  "documentation": "https://github.com/powerpaul17/hassio-zendure-restapi",
   "integration_type": "device",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/windsurf/hassio-zendure-restapi/issues",
+  "issue_tracker": "https://github.com/powerpaul17/hassio-zendure-restapi/issues",
   "requirements": [],
   "version": "1.10.0",
   "zeroconf": [
