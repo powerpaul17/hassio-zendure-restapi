@@ -197,7 +197,7 @@ class TrimMixin:
         target = int(_clamp(
             current - step if charging else current + step,
             0,
-            self._cap(data, charging),
+            self._limit_cap(data, charging),
         ))
 
         # The floor keeps the direction alive at at least this much, and blocks
@@ -207,7 +207,7 @@ class TrimMixin:
             OPT_MIN_CHARGE_POWER if charging else OPT_MIN_DISCHARGE_POWER
         )
         if floor > 0 and target < floor:
-            target = int(min(floor, self._cap(data, charging)))
+            target = int(min(floor, self._limit_cap(data, charging)))
         # The trim loop does not end a direction either (v1.7.5): ending is
         # the mode loop's, after two cycles in a row with nothing to do, or the
         # stop rule's. Seen after short peaks: a trim step on a lagging reading

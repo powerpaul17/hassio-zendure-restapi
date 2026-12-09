@@ -210,6 +210,15 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     _empty_latch = False
     _full_latch = False
     _protecting = False
+    # PV pass-through at the lower bound (v1.10.1): whether the output is open
+    # for the panels' sake, when it opened (the settle window runs from that
+    # moment), how many reports in a row drew from the pack, and until when a
+    # pass stands down after the pack answered.
+    _passing = False
+    _pass_since: datetime | None = None
+    _pass_drain = 0
+    _pass_hold_until: datetime | None = None
+    _pass_watts = 0.0
     # SOC protection with Price Control (v1.7.6): when the battery fell
     # under its floor, why it charges now, and what it waits for.
     _protect_since: datetime | None = None
@@ -294,6 +303,15 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # demand that stood at the entry starts at once.
         self._smart_mode: str | None = None
         self._entry_at: datetime | None = None
+        # PV pass-through at the lower bound (v1.10.1). The settle window runs
+        # from the moment the output carries power, not from the gate opening:
+        # between the two sit the start gate and a direction change, and during
+        # both the pack is charging with the very solar this is about.
+        self._passing = False
+        self._pass_since: datetime | None = None
+        self._pass_drain = 0
+        self._pass_hold_until: datetime | None = None
+        self._pass_watts = 0.0
         # Whether the one-time standby command has been sent for this stay in
         # standby. Cleared on the way out, so re-entering sends it again. None
         # until the first standby cycle decides it (v1.6.10): standby that is
@@ -595,7 +613,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             )
             want = grid - buffer   # positive: the battery should give more
             limit = _as_int(data.get("inputLimit" if charging else "outputLimit")) or 0
-            cap = self._cap(data, charging)
+            cap = self._limit_cap(data, charging)
             more = want < 0 if charging else want > 0
             if not ((more and limit >= cap) or (not more and limit <= 0)):
                 error = want
@@ -904,7 +922,11 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         mode_charge = mode in (MODE_SMART_MATCHING, MODE_SMART_CHARGE)
         mode_discharge = mode in (MODE_SMART_MATCHING, MODE_SMART_DISCHARGE)
         allow_charge = mode_charge and not full
-        allow_discharge = mode_discharge and self._discharge_open(data)
+        # Evaluated every cycle whatever the mode, so the pass-through state
+        # machine runs at the meter's cadence; a charge-only mode would
+        # otherwise freeze it with a stale episode.
+        discharge_open = self._discharge_open(data)
+        allow_discharge = mode_discharge and discharge_open
 
         # Both thresholds are a distance from zero, expressed as a positive
         # number of watts. Which side of zero is in the name, not in the sign:
@@ -1309,7 +1331,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         buffer = self.settings.get_int(
             OPT_CHARGE_BUFFER if charging else OPT_DISCHARGE_BUFFER
         )
-        cap = self._cap(data, charging)
+        cap = self._limit_cap(data, charging)
 
         # Both buffers mean the same thing: how many watts of grid import to
         # aim for. Earlier versions subtracted the buffer in both branches,
@@ -1398,6 +1420,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         await self._write_direction(
             data, AC_MODE_CHARGE if charging else AC_MODE_DISCHARGE, target, key=key
         )
+        if not charging and target > 0 and self._passing and self._pass_since is None:
+            # The settle window runs from the moment the output carries power.
+            self._pass_since = dt_util.utcnow()
 
         if starting and await self._reverse_guard(
             data, "charge" if charging else "discharge"
@@ -1471,6 +1496,17 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if device > 0:
             return min(setting, device)
         return setting
+
+    def _limit_cap(self, data: dict[str, Any], charging: bool) -> int:
+        """The ceiling a smart-mode limit is written against.
+
+        The same cap as :meth:`_cap`, tightened while solar is being passed:
+        an empty battery with panels may deliver what the panels report, and
+        nothing that would have to come from the cells. Quick and manual modes
+        keep ``_cap`` alone — their order is the operator's.
+        """
+        cap = self._cap(data, charging)
+        return cap if charging else self._pass_cap(data, cap)
 
     # ── Rest state ───────────────────────────────────────────────────────
 
@@ -2268,6 +2304,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # that runs meanwhile would otherwise hide why nothing charges.
         if self.protect_note and status != "protecting" and self.protect_note not in reason:
             reason = f"{reason}; {self.protect_note}"
+        if self._passing and direction == "discharge":
+            reason = f"{reason}; passing {self._pass_watts:g} W of PV"
         self.state.status = status
         self.state.reason = reason
         self.state.target_power = target
@@ -2305,6 +2343,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             "trace_file": self.trace.path,
             # SOC protection with Price Control waits for a cheaper quarter (v1.7.6).
             "soc_protection_waits": self.protect_note,
+            "passing_pv_w": self._pass_watts if self._passing else None,
         }
 
         # One line per decision. The status sensor shows the outcome; this shows

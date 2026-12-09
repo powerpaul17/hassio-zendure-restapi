@@ -632,6 +632,25 @@ DEVICE_SELF_CHARGE_W = 50
 # cycle in a row with nothing to do ends it (or the stop rule does).
 RUN_FLOOR_W = 30
 
+# ── PV pass-through at the lower SOC bound (v1.10.1) ─────────────────────
+# A battery with its own DC PV inputs can send that solar to the house only
+# through its AC output, which the device closes at its lower SOC bound. The
+# BMS refuses to draw from the cells there anyway, so the bound blocks the PV
+# and nothing else: the discharge direction is kept open and the limit held at
+# what the panels report. A pass starts at PV_PASS_MIN_W and is only given up
+# below PV_PASS_STOP_W. A single threshold makes the output clear on every dip
+# of a solar reading hovering at it, and each clear costs the start gate and
+# sends the panels back to the pack for its whole duration.
+PV_PASS_MIN_W = 50
+PV_PASS_STOP_W = 20
+# Past PV_PASS_SETTLE_S with the output open the cells are watched: two
+# reports in a row drawing more than PV_PASS_DRAIN_W mean the device serves
+# the limit from the pack after all. The pass then stands down for
+# PV_PASS_DRAIN_HOLD_S before it tries again.
+PV_PASS_SETTLE_S = 45
+PV_PASS_DRAIN_W = 20
+PV_PASS_DRAIN_HOLD_S = 300
+
 # SOC protection with Price Control (v1.7.6): wait at most this long for
 # the cheapest quarter, and never while the battery sits this many points
 # under its floor: then it charges at once.
