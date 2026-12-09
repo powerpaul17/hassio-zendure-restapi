@@ -127,6 +127,7 @@ controller side if it only means something to a decision the controller makes.
    entry type. *Done.*
 3. **Two entries** — a `DEVICE_TYPE_CONTROLLER` entry pointing at a device entry,
    a config flow to add one, and `async_migrate_entry` (VERSION 2) that splits
-   an existing battery and preserves the device entities' ids. *Done.*
+   an existing battery. Both the device and the controller entities keep their
+   ids and history; the controller entities just move device. *Done.*
 4. **Optional ports** — `ServicePort`, `MeterPort`, and a controller that can
    run against a foreign battery. *Planned.*

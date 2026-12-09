@@ -111,7 +111,7 @@ from .const import (
     POWER_CEILING,
 )
 from .coordinator import ZendureCoordinator
-from .entity import controller_device_id, controller_device_name, ZendureEntity
+from .entity import align_entity_ids, controller_device_id, controller_device_name, device_prefix, ZendureEntity
 from .settings import ZendureSettings
 
 from homeassistant.const import Platform
@@ -271,7 +271,7 @@ async def _async_setup_controller(
     device_id = entry.data[CONF_DEVICE_ENTRY]
     coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
     runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
-    serial = coordinator.device_id or device_id
+    serial = coordinator.identity
     ctrl_id = controller_device_id(serial)
     ctrl_name = controller_device_name(serial)
 
@@ -279,6 +279,7 @@ async def _async_setup_controller(
         ZendureSettingNumber(coordinator, d, ctrl_id, CONTROLLER_MODEL, runtime["settings"], key, device_name=ctrl_name)
         for d, key in SETTING_NUMBERS
     ]
+    align_entity_ids(hass, "number", entities, device_prefix(hass, serial))
     async_add_entities(entities)
 
 

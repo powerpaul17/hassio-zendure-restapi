@@ -27,6 +27,18 @@ from .const import (
     OPT_OPERATION_MODE,
 )
 from homeassistant.const import Platform
+from .coordinator import ZendureCoordinator
+from .entity import align_entity_ids, controller_device_id, controller_device_name, device_prefix, ZendureEntity
+from .settings import ZendureSettings
+from .properties import (
+    AC_MODE_MAP,
+    FAN_SPEED_MAP,
+    GRID_OFF_MODE_MAP,
+    GRID_REVERSE_MAP,
+    GRID_STANDARD_MAP,
+    map_enum,
+    unmap_enum,
+)
 from .const import CONF_DEVICE_ENTRY, CONF_DEVICE_TYPE, CONTROLLER_MODEL, DEVICE_TYPE_CONTROLLER, DEVICE_TYPE_PRICE
 from .price_entities import price_entities
 _LOGGER = logging.getLogger(__name__)
@@ -125,7 +137,7 @@ async def _async_setup_controller(
     device_id = entry.data[CONF_DEVICE_ENTRY]
     coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
     runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
-    serial = coordinator.device_id or device_id
+    serial = coordinator.identity
     ctrl_id = controller_device_id(serial)
     ctrl_name = controller_device_name(serial)
 
@@ -149,6 +161,7 @@ async def _async_setup_controller(
             runtime["settings"], runtime["controller"], device_name=ctrl_name,
         ),
     ]
+    align_entity_ids(hass, "select", entities, device_prefix(hass, serial))
     async_add_entities(entities)
 
 

@@ -23,8 +23,8 @@ def controller_device_id(serial: str) -> str:
     """The device id of a battery's controller: ``<serial>_controller``.
 
     The device itself keeps the serial; the controller hangs off a device of
-    its own, so its entities get this id and a new unique id — their history is
-    not kept, only the device's is.
+    its own. Its entities keep the battery's unique ids, so their history is
+    preserved, only their device changes.
     """
     return f"{serial}{CONTROLLER_DEVICE_SUFFIX}"
 
@@ -107,7 +107,10 @@ class ZendureEntity(TranslatedName, CoordinatorEntity[ZendureCoordinator]):
         self.entity_description = description
         self._device_id = device_id
         self._data_key = data_key or description.key
-        self._attr_unique_id = f"{device_id}_{description.key}"
+        # The unique id follows the battery's identity, not the device an entity
+        # hangs off. A controller entity on the regulation device therefore keeps
+        # the battery's unique id and history (v1.10.0).
+        self._attr_unique_id = f"{coordinator.identity}_{description.key}"
         self._set_name(description)
 
         # Meters have no serial number, so serial_number is only set when the

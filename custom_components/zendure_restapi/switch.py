@@ -14,7 +14,7 @@ from .api import ZendureApiError
 from .const import CONF_MODEL, DOMAIN
 from .controller import ZendureController
 from .coordinator import ZendureCoordinator
-from .entity import controller_device_id, controller_device_name, ZendureEntity
+from .entity import align_entity_ids, controller_device_id, controller_device_name, device_prefix, ZendureEntity
 from .settings import ZendureSettings
 
 from homeassistant.const import Platform
@@ -76,7 +76,7 @@ async def _async_setup_controller(
     device_id = entry.data[CONF_DEVICE_ENTRY]
     coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
     runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
-    serial = coordinator.device_id or device_id
+    serial = coordinator.identity
     ctrl_id = controller_device_id(serial)
     ctrl_name = controller_device_name(serial)
 
@@ -88,6 +88,7 @@ async def _async_setup_controller(
         ZendureTraceSwitch(coordinator, TRACE_SWITCH, ctrl_id, CONTROLLER_MODEL, runtime["controller"], device_name=ctrl_name)
     )
 
+    align_entity_ids(hass, "switch", entities, device_prefix(hass, serial))
     async_add_entities(entities)
 
 

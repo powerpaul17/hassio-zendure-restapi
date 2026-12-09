@@ -1599,7 +1599,7 @@ Recent releases are listed in full. Earlier ones are grouped by minor version, k
 
 - **The device entry** mirrors the local REST API (report, packs, power, energy, settables); its entity ids and history are untouched.
 - **The regulation entry** is new and separate: operation mode, limits, buffers, thresholds, SOC protection and the measured diagnostics, on a device called *Regulation*.
-- **Migrated automatically** on the first start: the device keeps its history, the controller entities get new ids, so dashboards and automations that named the old controller entities (`…_operation_mode`, `…_charge_buffer`, `…_controller_status`, …) need updating.
+- **Migrated automatically** on the first start: both the device and the controller keep their entity ids and history — the controller entities just hang off the new *Regulation* device.
 - **A single battery** without a regulation entry is readable and writable manually; add *Regulation* to steer it.
 
 See [Device and controller](docs/device_controller_split.md) for the design of the split and how the migration keeps entity history.

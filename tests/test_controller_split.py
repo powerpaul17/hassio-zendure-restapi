@@ -15,14 +15,19 @@ from custom_components.zendure_restapi.const import (
     CONF_DEVICE_ENTRY,
     CONF_DEVICE_TYPE,
     CONF_SCAN_INTERVAL,
+    CONTROLLER_MODEL,
     DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_CONTROLLER,
     DEVICE_TYPE_METER,
+    DOMAIN,
     MODE_SMART_CHARGE,
     OPT_CHARGE_BUFFER,
     OPT_CREATE_DASHBOARD,
     OPT_OPERATION_MODE,
 )
+from custom_components.zendure_restapi.entity import controller_device_id
+from custom_components.zendure_restapi.sensor import CONTROLLER_DESCRIPTION, ZendureControllerSensor
+from tests.helpers import make_coordinator
 
 
 def test_migration_splits_a_battery_entry():
@@ -112,3 +117,19 @@ def test_controller_flow_needs_a_battery_without_a_regulation(monkeypatch):
 
     result = asyncio.run(flow.async_step_controller(None))
     assert result == {"reason": "no_battery"}
+
+
+def test_a_controller_entity_keeps_the_battery_unique_id():
+    """The controller keeps the battery's id, so its history survives the move."""
+    coordinator = make_coordinator()
+    coordinator.firmware = None
+    serial = coordinator.identity  # "test"
+    ctrl_id = controller_device_id(serial)
+
+    entity = ZendureControllerSensor(
+        coordinator, CONTROLLER_DESCRIPTION, ctrl_id, CONTROLLER_MODEL,
+        MagicMock(), device_name="Regulation test",
+    )
+
+    assert entity.unique_id == f"{serial}_controller_status"
+    assert entity.device_info["identifiers"] == {(DOMAIN, ctrl_id)}

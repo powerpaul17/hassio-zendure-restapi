@@ -142,7 +142,7 @@ async def _async_setup_controller(
     device_id = entry.data[CONF_DEVICE_ENTRY]
     coordinator: ZendureCoordinator = hass.data[DOMAIN][device_id]
     runtime = hass.data[DOMAIN][f"{device_id}_runtime"]
-    serial = coordinator.device_id or device_id
+    serial = coordinator.identity
     ctrl_id = controller_device_id(serial)
     ctrl_name = controller_device_name(serial)
 
@@ -152,6 +152,7 @@ async def _async_setup_controller(
             runtime["controller"], device_name=ctrl_name,
         )
     ]
+    align_entity_ids(hass, "binary_sensor", entities, device_prefix(hass, serial))
     async_add_entities(entities)
 
 

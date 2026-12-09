@@ -145,6 +145,18 @@ class ZendureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._seen_loaded = False
         self._new_keys: list[str] = []
 
+    @property
+    def identity(self) -> str:
+        """The id the device's entities use, whatever entry hosts them.
+
+        The reported serial, else the entry's unique id (which is the serial
+        for a battery), else its entry id. Both the device entities and the
+        controller entities share it, so a controller entity keeps its unique id
+        and history when it moves to the regulation device (v1.10.0).
+        """
+        entry = getattr(self, "config_entry", None)
+        return self.device_id or (entry.unique_id if entry is not None else None) or self.entry_id
+
     def register_known_keys(self, keys: set[str]) -> None:
         """Record which keys the platforms are able to represent."""
         self._known_keys |= keys

@@ -365,55 +365,6 @@ RETIRED_BATTERY_ENTITIES: tuple[tuple[str, str], ...] = (
     ("sensor", "grid_power_in_control"),
     ("switch", "soc_protection"),
 )
-# The controller entities that moved from the device to their own device in
-# the device/controller split (v1.10.0). They keep the same names but now hang
-# off the "Regulation <battery>" device with new unique ids; the old entries
-# are removed when the device entry is set up.
-RETIRED_CONTROLLER_ENTITIES: tuple[tuple[str, str], ...] = (
-    ("sensor", "controller_status"),
-    ("sensor", "charge_efficiency"),
-    ("sensor", "discharge_efficiency"),
-    ("sensor", "measured_charge_efficiency"),
-    ("sensor", "measured_discharge_efficiency"),
-    ("sensor", "round_trip_ac"),
-    ("sensor", "round_trip_dc"),
-    ("sensor", "usable_capacity"),
-    ("sensor", "full_cycles"),
-    ("sensor", "standby_draw"),
-    ("sensor", "response_time"),
-    ("sensor", "lost_writes"),
-    ("sensor", "skipped_peaks"),
-    ("sensor", "followed_peaks"),
-    ("sensor", "relay_switches"),
-    ("sensor", "grid_tracking_error"),
-    ("sensor", "house_load_profile"),
-    ("sensor", "usage_profile"),
-    ("number", "manual_power"),
-    ("number", "max_charge_power"),
-    ("number", "max_discharge_power"),
-    ("number", "start_discharge_at"),
-    ("number", "start_charge_at"),
-    ("number", "stop_charge_below"),
-    ("number", "stop_discharge_below"),
-    ("number", "stop_after"),
-    ("number", "start_after"),
-    ("number", "raise_after"),
-    ("number", "direction_change_delay"),
-    ("number", "min_charge_power"),
-    ("number", "min_discharge_power"),
-    ("number", "charge_buffer"),
-    ("number", "discharge_buffer"),
-    ("number", "trim_factor"),
-    ("number", "mode_threshold"),
-    ("number", "trim_threshold"),
-    ("select", "operation_mode"),
-    ("select", "meter_source"),
-    ("select", "soc_protection"),
-    ("select", "external_meter"),
-    ("switch", "take_part"),
-    ("switch", "trace_recording"),
-    ("binary_sensor", "second_controller"),
-)
 # "Telegram age" of an external meter wrote a row with every telegram, a figure
 # the timestamp of each power reading already holds (v1.6.7). Still in the
 # diagnostics download as telegram_age_s.

@@ -92,7 +92,6 @@ from .const import (
     CONF_EXPORT_ENTITY,
     CONF_SOURCE_ENTITY,
     RETIRED_BATTERY_ENTITIES,
-    RETIRED_CONTROLLER_ENTITIES,
     RETIRED_EXTERNAL_ENTITIES,
     RETIRED_PRICE_ENTITIES,
     DEVICE_OPTION_KEYS,
@@ -213,13 +212,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.info("%s reports as a meter; its entry is now a meter entry", entry.title)
 
     # The controller lives in its own entry since v1.10.0; a meter has none.
-    # The device entry only clears the settings the controller took over, and
-    # removes the controller entities that used to hang off it.
+    # The device entry only clears the settings the controller took over. The
+    # controller entities keep their unique ids and are adopted by the
+    # controller entry, so their history survives the move.
     if coordinator.device_type != DEVICE_TYPE_METER:
         _migrate_external_options(hass, entry)
-        prefix = coordinator.device_id or entry.unique_id or entry.entry_id
-        _remove_retired(hass, prefix, RETIRED_BATTERY_ENTITIES)
-        _remove_retired(hass, prefix, RETIRED_CONTROLLER_ENTITIES)
+        _remove_retired(
+            hass, coordinator.device_id or entry.unique_id or entry.entry_id, RETIRED_BATTERY_ENTITIES
+        )
 
     _link_meters(hass)
 
@@ -677,7 +677,7 @@ def dashboard_args(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         or f"{slugify(f'Zendure {model}')}_"
     )
     controller_prefix = (
-        _prefix(registry, f"{device_id}_controller_controller_status", "controller_status")
+        _prefix(registry, f"{device_id}_controller_status", "controller_status")
         or f"{slugify(f'Regulation {device_id}')}_"
     )
     meter = None
