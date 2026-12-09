@@ -150,7 +150,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_DEVICE_TYPE, DEVICE_TYPE_BATTERY) != DEVICE_TYPE_BATTERY:
         # Meters, external meters and the other entry kinds are unaffected.
         hass.config_entries.async_update_entry(entry, version=2)
-        return False
+        return True
 
     device_options = {k: v for k, v in entry.options.items() if k in DEVICE_OPTION_KEYS}
     controller_options = {k: v for k, v in entry.options.items() if k not in DEVICE_OPTION_KEYS}
