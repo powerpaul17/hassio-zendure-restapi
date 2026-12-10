@@ -152,6 +152,23 @@ class ControllerState:
     attributes: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class SmartGate:
+    """The directions a smart mode may open, and the thresholds it starts at.
+
+    Computed once per smart cycle and read by the phases that follow: which
+    directions the mode and the SOC bounds allow, and how far from zero each
+    direction starts. The thresholds stay positive in the settings and read
+    alike; the charge one is negated here because export is negative grid.
+    """
+
+    allow_charge: bool
+    allow_discharge: bool
+    start_discharge: int
+    start_charge: int
+    mode_charge: bool
+    mode_discharge: bool
+
 
 # Keys through which the device publishes its own power ceiling.
 DEVICE_CAP_KEY = {True: "chargeMaxLimit", False: "inverseMaxPower"}
@@ -894,14 +911,32 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
         own = self._battery_power(data)
 
-        # The device is the single source of truth for which direction is
-        # running. Adopting it only when the controller has no memory left a
-        # gap: a stale record could disagree with the device, and the two are
-        # read by different pieces of logic. The wind-down branches below trust
-        # the record, while _smart_step derives "is this a direction change"
-        # from the device, so a disagreement deadlocked them against each
-        # other — observed as waiting for idle before discharge while the
-        # battery was charging at 3 kW, indefinitely.
+        self._adopt_device_direction(data)
+        await self._ensure_smart_flag(data)
+        gate = self._smart_gate(data, mode)
+        idle = self._is_idle(data, own)
+        self._smart_enter(data, mode, gate, grid)
+
+        if await self._smart_hold(data, grid, gate):
+            return
+        if await self._wind_down_forbidden(data, mode, gate):
+            return
+        if await self._balance_running(data, grid, own, idle):
+            return
+        await self._start_or_report(data, mode, grid, own, idle, gate)
+
+    def _adopt_device_direction(self, data: dict[str, Any]) -> None:
+        """Take the device's running direction over the remembered one.
+
+        The device is the single source of truth for which direction is
+        running. Adopting it only when the controller has no memory left a
+        gap: a stale record could disagree with the device, and the two are
+        read by different pieces of logic. The wind-down branches below trust
+        the record, while _smart_step derives "is this a direction change"
+        from the device, so a disagreement deadlocked them against each
+        other — observed as waiting for idle before discharge while the
+        battery was charging at 3 kW, indefinitely.
+        """
         adopted = self._device_direction(data)
         if adopted != "none" and adopted != self._last_direction:
             _LOGGER.debug(
@@ -911,23 +946,29 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._last_direction = adopted
             self._owns_limits = True
 
-        # Frequent limit writes are coming; keep them out of flash. The device
-        # reverts smartMode to 0 across a reboot, so this cannot be assumed.
-        #
-        # Not while resting: the flag was handed back on purpose, and the write
-        # path sets it again before it touches a limit, so forcing it here
-        # would only undo the rest state on the next poll without a limit write
-        # ever happening.
+    async def _ensure_smart_flag(self, data: dict[str, Any]) -> None:
+        """Set smartMode once, so the frequent limit writes stay out of flash.
+
+        The device reverts smartMode to 0 across a reboot, so this cannot be
+        assumed. Not while resting: the flag was handed back on purpose, and
+        the write path sets it again before it touches a limit, so forcing it
+        here would only undo the rest state on the next poll without a limit
+        write ever happening.
+        """
         if data.get("smartMode") != 1 and not self._resting:
             await self._write("smartMode", 1, data)
 
-        # The device closes one direction at its SOC bounds and keeps the
-        # other open (socLimit 1 at the upper bound, 2 at the lower). A smart
-        # mode treats a closed direction exactly like one the mode forbids:
-        # never opened, and wound down once if it is running. Without this the
-        # loop kept ordering into a battery that accepted nothing — 59 trim
-        # writes in a quarter of an hour at 100 %, a discharge limit averaging
-        # 1353 W at 5 % while nothing flowed — and reported "within 10 W".
+    def _smart_gate(self, data: dict[str, Any], mode: str) -> SmartGate:
+        """The directions this mode may open, and the thresholds it starts at.
+
+        The device closes one direction at its SOC bounds and keeps the other
+        open (socLimit 1 at the upper bound, 2 at the lower). A smart mode
+        treats a closed direction exactly like one the mode forbids: never
+        opened, and wound down once if it is running. Without this the loop
+        kept ordering into a battery that accepted nothing — 59 trim writes in
+        a quarter of an hour at 100 %, a discharge limit averaging 1353 W at
+        5 % while nothing flowed — and reported "within 10 W".
+        """
         full, _ = self._bounds(data)
         mode_charge = mode in (MODE_SMART_MATCHING, MODE_SMART_CHARGE)
         mode_discharge = mode in (MODE_SMART_MATCHING, MODE_SMART_DISCHARGE)
@@ -935,21 +976,28 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Evaluated every cycle whatever the mode, so the pass-through state
         # machine runs at the meter's cadence; a charge-only mode would
         # otherwise freeze it with a stale episode.
-        discharge_open = self._discharge_open(data)
-        allow_discharge = mode_discharge and discharge_open
+        allow_discharge = mode_discharge and self._discharge_open(data)
 
         # Both thresholds are a distance from zero, expressed as a positive
         # number of watts. Which side of zero is in the name, not in the sign:
         # one counts import, the other export. Keeping both positive makes the
         # pair read alike and, on a slider, look alike.
-        start_discharge = self.settings.get_int(OPT_START_DISCHARGE_AT)
-        start_charge = -self.settings.get_int(OPT_START_CHARGE_AT)
+        return SmartGate(
+            allow_charge=allow_charge,
+            allow_discharge=allow_discharge,
+            start_discharge=self.settings.get_int(OPT_START_DISCHARGE_AT),
+            start_charge=-self.settings.get_int(OPT_START_CHARGE_AT),
+            mode_charge=mode_charge,
+            mode_discharge=mode_discharge,
+        )
 
-        idle = self._is_idle(data, own)
+    def _smart_enter(self, data: dict[str, Any], mode: str, gate: SmartGate, grid: float) -> None:
+        """Keep the Start after clock and note an entry into the smart mode.
 
-        # The Start after clock, kept on every meter sample whatever runs
-        # (v1.9.0); this cycle's own sample too, so the decisions below read
-        # a clock that includes it.
+        The clock is kept on every meter sample whatever runs (v1.9.0); this
+        cycle's own sample too, so the decisions below read a clock that
+        includes it.
+        """
         self._smart_active = True
         if self._smart_mode != mode:
             # Entering a smart mode (v1.9.1): after a restart or reload, from
@@ -959,15 +1007,19 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # first, and the other one then waits as any change does.
             self._entry_at = dt_util.utcnow() if self._device_direction(data) == "none" else None
         self._clock_sample(
-            grid, self._device_direction(data), start_discharge, start_charge,
-            allow_discharge, allow_charge,
+            grid, self._device_direction(data), gate.start_discharge, gate.start_charge,
+            gate.allow_discharge, gate.allow_charge,
         )
 
-        # The settling period exists so a reading that still contains the old
-        # direction is not treated as a fresh deviation. It is not a reason to
-        # ignore the grid swinging hard the other way: that is not noise, it is
-        # the load disappearing, and every cycle spent holding is a cycle spent
-        # pushing power the wrong way across the meter.
+    async def _smart_hold(self, data: dict[str, Any], grid: float, gate: SmartGate) -> bool:
+        """Hold a freshly changed direction while it settles; True while holding.
+
+        The settling period exists so a reading that still contains the old
+        direction is not treated as a fresh deviation. It is not a reason to
+        ignore the grid swinging hard the other way: that is not noise, it is
+        the load disappearing, and every cycle spent holding is a cycle spent
+        pushing power the wrong way across the meter.
+        """
         if self._hold > 0 and self._wrong_way(grid):
             self._hold = 0
 
@@ -985,7 +1037,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # nothing raising it. The trim loop closes that gap in seconds and
             # cannot, by construction, reverse the direction while doing so.
             running = self._device_direction(data)
-            allowed = allow_charge if running == "charge" else allow_discharge
+            allowed = gate.allow_charge if running == "charge" else gate.allow_discharge
             if running != "none" and allowed and self._commanded > 0:
                 self._trim_direction = running
 
@@ -997,68 +1049,80 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._set_state(
                 "holding", f"settling after direction change, {remaining} {unit} to go"
             )
-            return
+            return True
+        return False
 
-        # A direction the mode forbids is wound down rather than continued.
-        # Adopting whatever the device was doing is what lets a running
-        # direction be reduced to zero; it must not also keep that direction
-        # alive in a mode that rules it out. Observed as smart_charge_only
-        # discharging at 200 W because the device happened to be discharging
-        # when the mode was selected.
+    async def _wind_down_forbidden(self, data: dict[str, Any], mode: str, gate: SmartGate) -> bool:
+        """Reduce a direction the mode rules out to zero; True when wound down.
+
+        Adopting whatever the device was doing is what lets a running direction
+        be reduced to zero; it must not also keep that direction alive in a
+        mode that rules it out. Observed as smart_charge_only discharging at
+        200 W because the device happened to be discharging when the mode was
+        selected.
+        """
         forbidden = (
-            (self._last_direction == "discharge" and not allow_discharge)
-            or (self._last_direction == "charge" and not allow_charge)
+            (self._last_direction == "discharge" and not gate.allow_discharge)
+            or (self._last_direction == "charge" and not gate.allow_charge)
         )
-        if forbidden:
-            await self._write_many(self._rest_limits(data), data)
-            self._owns_limits = False
-            released = self._last_direction
-            self._last_direction = "none"
-            mode_allows = mode_charge if released == "charge" else mode_discharge
-            reason = (
-                f"{self._blocked(released)}, limits cleared" if mode_allows
-                else f"{released} is not allowed in {mode}, limits cleared"
-            )
-            self._set_state("released", reason, direction="none")
-            return
+        if not forbidden:
+            return False
+        await self._write_many(self._rest_limits(data), data)
+        self._owns_limits = False
+        released = self._last_direction
+        self._last_direction = "none"
+        mode_allows = gate.mode_charge if released == "charge" else gate.mode_discharge
+        reason = (
+            f"{self._blocked(released)}, limits cleared" if mode_allows
+            else f"{released} is not allowed in {mode}, limits cleared"
+        )
+        self._set_state("released", reason, direction="none")
+        return True
 
-        # A direction that is already running keeps being balanced, whatever the
-        # grid does. The start thresholds gate *starting* a direction, not
-        # continuing one — otherwise a load that disappears would leave the
-        # battery discharging into the grid, with the controller waiting for an
-        # idle state that can never arrive because nothing winds the limit down.
-        #
-        # Idle is not the same as stopped: a battery delivering under the
-        # deadband (60 W) with its limit still set is idle and still running.
-        # That direction is balanced here as well, always (v1.9.0): its stop
-        # limit is checked, the trim loop stays on, and it ends the usual way,
-        # by the stop rule or two cycles with nothing to do. The other
-        # direction starts after that, once the Start after clock is over.
-        # Until v1.8.9 a quiet direction gave way as soon as the grid asked
-        # 5 W the other way, to the start logic for "nothing runs", which then
-        # waited for 70 W and left the small limit standing unbalanced: 12
-        # minutes discharging 48 W into an exporting grid, 7 minutes charging
-        # 31-48 W from an importing one.
+    async def _balance_running(self, data: dict[str, Any], grid: float, own: float, idle: bool) -> bool:
+        """Balance a direction that already runs; True when balanced.
+
+        A direction that is already running keeps being balanced, whatever the
+        grid does. The start thresholds gate *starting* a direction, not
+        continuing one — otherwise a load that disappears would leave the
+        battery discharging into the grid, with the controller waiting for an
+        idle state that can never arrive because nothing winds the limit down.
+
+        Idle is not the same as stopped: a battery delivering under the
+        deadband (60 W) with its limit still set is idle and still running.
+        That direction is balanced here as well, always (v1.9.0): its stop
+        limit is checked, the trim loop stays on, and it ends the usual way,
+        by the stop rule or two cycles with nothing to do. The other direction
+        starts after that, once the Start after clock is over. Until v1.8.9 a
+        quiet direction gave way as soon as the grid asked 5 W the other way,
+        to the start logic for "nothing runs", which then waited for 70 W and
+        left the small limit standing unbalanced: 12 minutes discharging 48 W
+        into an exporting grid, 7 minutes charging 31-48 W from an importing
+        one.
+        """
         running = self._device_direction(data)
         quiet_discharge = idle and running == "discharge"
         quiet_charge = idle and running == "charge"
         if self._last_direction == "discharge" and (not idle or quiet_discharge):
-            await self._smart_step(
-                data, charging=False, grid=grid, own=own, idle=idle,
-            )
-            return
+            await self._smart_step(data, charging=False, grid=grid, own=own, idle=idle)
+            return True
         if self._last_direction == "charge" and (not idle or quiet_charge):
-            await self._smart_step(
-                data, charging=True, grid=grid, own=own, idle=idle,
-            )
-            return
+            await self._smart_step(data, charging=True, grid=grid, own=own, idle=idle)
+            return True
+        return False
 
-        # Idle means a direction change is safe, not that no direction is
-        # running: a limit of 30 W sits inside the deadband while the device is
-        # still charging. Clearing the record here fought the reconciliation at
-        # the top of this method, which restored it from the device on the very
-        # next cycle — 98 times in 100 minutes on live hardware. The device
-        # decides when a direction has ended, by reporting both limits at zero.
+    async def _start_or_report(
+        self, data: dict[str, Any], mode: str, grid: float, own: float, idle: bool, gate: SmartGate
+    ) -> None:
+        """Start a direction once the demand has stood, or explain the wait.
+
+        Idle means a direction change is safe, not that no direction is
+        running: a limit of 30 W sits inside the deadband while the device is
+        still charging. Clearing the record here fought the reconciliation at
+        the top of this method, which restored it from the device on the very
+        next cycle — 98 times in 100 minutes on live hardware. The device
+        decides when a direction has ended, by reporting both limits at zero.
+        """
         if self._device_direction(data) == "none":
             self._last_direction = "none"
 
@@ -1069,18 +1133,15 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # boiling-water tap reheating at 2.2 kW for 9-10 s, every 7 to 30
         # minutes, is over before the battery delivers from stand-still (6-15 s).
         if await self._hold_start(
-            grid, mode, start_discharge, start_charge, allow_discharge, allow_charge
+            grid, mode, gate.start_discharge, gate.start_charge,
+            gate.allow_discharge, gate.allow_charge,
         ):
             return
 
-        if grid > start_discharge and allow_discharge:
-            await self._smart_step(
-                data, charging=False, grid=grid, own=own, idle=idle,
-            )
-        elif grid < start_charge and allow_charge:
-            await self._smart_step(
-                data, charging=True, grid=grid, own=own, idle=idle,
-            )
+        if grid > gate.start_discharge and gate.allow_discharge:
+            await self._smart_step(data, charging=False, grid=grid, own=own, idle=idle)
+        elif grid < gate.start_charge and gate.allow_charge:
+            await self._smart_step(data, charging=True, grid=grid, own=own, idle=idle)
         else:
             # Three different situations end up here and they are not the same
             # thing to read on a dashboard. The grid can be inside both start
@@ -1091,14 +1152,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # the one entity whose job is to explain why the battery is doing
             # what it does. Observed as "grid -137 W within thresholds" with a
             # 5 W start threshold, in smart_discharge_only.
-            if grid > start_discharge and not allow_discharge:
+            if grid > gate.start_discharge and not gate.allow_discharge:
                 reason = (
-                    f"grid {grid:.0f} W, {self._blocked('discharge')}" if mode_discharge
+                    f"grid {grid:.0f} W, {self._blocked('discharge')}" if gate.mode_discharge
                     else f"grid {grid:.0f} W, discharging not allowed in {mode}"
                 )
-            elif grid < start_charge and not allow_charge:
+            elif grid < gate.start_charge and not gate.allow_charge:
                 reason = (
-                    f"grid {grid:.0f} W, {self._blocked('charge')}" if mode_charge
+                    f"grid {grid:.0f} W, {self._blocked('charge')}" if gate.mode_charge
                     else f"grid {grid:.0f} W, charging not allowed in {mode}"
                 )
             else:
@@ -1390,28 +1451,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # above the run floor, the step from the floor to 0 would count as
         # settled and the small limit would stay.
         ending = target <= 0 < current_val
-        if abs(target - current_val) < self._mode_threshold() and not starting and not ending:
-            if self._raise_since is not None and not self._raise_done:
-                waited = (dt_util.utcnow() - self._raise_since).total_seconds()
-                self._trim_direction = direction if current_val > 0 else None
-                self._set_state(
-                    "tracking",
-                    f"discharge holds at {current_val} W: demand higher for {waited:.0f} of "
-                    f"{self._raise_after()} s",
-                    target=current_val,
-                    direction=direction,
-                )
-                return
-            # Settled, which is precisely the state in which the trim loop is
-            # useful: the direction is established and healthy, and all that is
-            # left is following the house between polls.
-            self._trim_direction = direction if current_val > 0 else None
-            self._set_state(
-                "tracking",
-                f"{direction} at {current_val} W, within {self._mode_threshold()} W",
-                target=current_val,
-                direction=direction,
-            )
+        if await self._settle_or_report(direction, current_val, target, starting, ending):
             return
 
         await self._write_direction(data, _ac_mode(charging), target, key=key)
@@ -1471,6 +1511,40 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             target=target,
             direction=direction,
         )
+
+    async def _settle_or_report(
+        self, direction: str, current_val: int, target: int, starting: bool, ending: bool
+    ) -> bool:
+        """Report a settled direction, or a discharge held by Raise after.
+
+        The settled state is precisely the one in which the trim loop is
+        useful: the direction is established and healthy, and all that is left
+        is following the house between polls. A discharge whose limit is held
+        while a rise waits is reported as holding instead, with how long the
+        wait still has. True when this wrote nothing and the caller should
+        stop here.
+        """
+        if abs(target - current_val) >= self._mode_threshold() or starting or ending:
+            return False
+        if self._raise_since is not None and not self._raise_done:
+            waited = (dt_util.utcnow() - self._raise_since).total_seconds()
+            self._trim_direction = direction if current_val > 0 else None
+            self._set_state(
+                "tracking",
+                f"discharge holds at {current_val} W: demand higher for {waited:.0f} of "
+                f"{self._raise_after()} s",
+                target=current_val,
+                direction=direction,
+            )
+            return True
+        self._trim_direction = direction if current_val > 0 else None
+        self._set_state(
+            "tracking",
+            f"{direction} at {current_val} W, within {self._mode_threshold()} W",
+            target=current_val,
+            direction=direction,
+        )
+        return True
 
     def _cap(self, data: dict[str, Any], charging: bool) -> int:
         """Effective power ceiling: the lower of the setting and the device.
