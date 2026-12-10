@@ -237,6 +237,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     _pass_drain = 0
     _pass_hold_until: datetime | None = None
     _pass_watts = 0.0
+    # PV export at the upper bound (v1.11.0): whether the output is held open
+    # at the reported solar so a full battery's surplus exports to the grid.
+    _returning = False
+    _return_watts = 0.0
     # SOC protection with Price Control (v1.7.6): when the battery fell
     # under its floor, why it charges now, and what it waits for.
     _protect_since: datetime | None = None
@@ -976,7 +980,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Evaluated every cycle whatever the mode, so the pass-through state
         # machine runs at the meter's cadence; a charge-only mode would
         # otherwise freeze it with a stale episode.
-        allow_discharge = mode_discharge and self._discharge_open(data)
+        return_open = self._return_open(data)
+        allow_discharge = mode_discharge and (self._discharge_open(data) or return_open)
 
         # Both thresholds are a distance from zero, expressed as a positive
         # number of watts. Which side of zero is in the name, not in the sign:
@@ -1125,6 +1130,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         if self._device_direction(data) == "none":
             self._last_direction = "none"
+
+        # PV export at the upper bound (v1.11.0): the pass is a persistent
+        # condition (full, grid return on, panels producing), not a grid demand,
+        # so it starts at once without the Start after clock. The floor in
+        # _compute_target keeps the output at the reported solar.
+        if self._returning and gate.allow_discharge:
+            await self._smart_step(data, charging=False, grid=grid, own=own, idle=idle)
+            return
 
         # A direction starts only once the demand has stayed past its start
         # threshold for Start after seconds; after a stop of its own the
@@ -1439,7 +1452,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Stop below comes before the floor and before the "settled" shortcut: on
         # 20 W of demand and a limit of 20 W the shortcut returns every cycle, and
         # a floor would keep the direction alive at its own value (v1.7.4).
-        if not starting and await self._stop_below(data, _direction(charging), raw):
+        # A discharge exporting PV is held by its floor, not by demand, so the
+        # stop rule does not apply to it (v1.11.0).
+        returning = not charging and self._returning
+        if not starting and not returning and await self._stop_below(data, _direction(charging), raw):
             return None
 
         target = int(_clamp(raw, 0, cap))
@@ -1452,6 +1468,13 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         floor = self.settings.get_int(_pick(charging, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
         if floor > 0 and target < floor:
             target = int(min(floor, cap))
+
+        # PV export at the upper bound (v1.11.0): the output is never asked for
+        # less than the panels carry, or the device throttles the MPPTs and
+        # clips the harvest. A floor, not a ceiling: the full pack still covers
+        # demand above the solar.
+        if returning:
+            target = max(target, self._return_floor(data, cap))
 
         current_val = _as_int(data.get(_limit_key(charging)))
         if current_val is None:
@@ -2356,6 +2379,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             reason = f"{reason}; {self.protect_note}"
         if self._passing and direction == "discharge":
             reason = f"{reason}; passing {self._pass_watts:g} W of PV"
+        if self._returning and direction == "discharge":
+            reason = f"{reason}; exporting {self._return_watts:g} W of PV"
         self.state.status = status
         self.state.reason = reason
         self.state.target_power = target
@@ -2394,6 +2419,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # SOC protection with Price Control waits for a cheaper quarter (v1.7.6).
             "soc_protection_waits": self.protect_note,
             "passing_pv_w": self._pass_watts if self._passing else None,
+            "exporting_pv_w": self._return_watts if self._returning else None,
         }
 
         # One line per decision. The status sensor shows the outcome; this shows

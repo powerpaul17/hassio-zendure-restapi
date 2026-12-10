@@ -326,6 +326,70 @@ class ProtectionMixin:
         self._pass_drain = 0
         self._pass_watts = 0.0
 
+    # ── PV export at the upper SOC bound ──────────────────────────────────
+
+    def _grid_return_allowed(self, data: dict[str, Any]) -> bool:
+        """Whether the device may feed PV back to the grid right now.
+
+        ``gridReverse`` 1 allows export, 2 forbids it and 0 is off. Only the
+        permissive value counts: reading 2 as ``auto`` would treat a device
+        that is actually blocking export as returning.
+        """
+        try:
+            return int(data.get("gridReverse")) == 1
+        except (TypeError, ValueError):
+            return False
+
+    def _return_open(self, data: dict[str, Any]) -> bool:
+        """Whether the discharge direction may stay open to export PV, at the
+        upper SOC bound.
+
+        At the upper bound the device closes charging, and a full battery with
+        no grid return has nowhere to put the surplus: the device throttles its
+        MPPTs down to the output limit, clipping the harvest. With PV on its
+        own inputs and grid return allowed, the discharge direction stays open
+        and the limit is held at the reported solar, so the surplus exports
+        instead. A device without panels reports no ``solarInputPower``, so
+        nothing changes for the AC-coupled models.
+
+        The gate is hysteretic like the lower-bound pass: it opens at
+        PV_PASS_MIN_W and a running one only closes below PV_PASS_STOP_W. No
+        drain detection is needed here: the pack is full and the export is the
+        goal, not a sign the cells are being drawn.
+        """
+        full, _ = self._bounds(data)
+        if not full or not self._grid_return_allowed(data):
+            self._end_return()
+            return False
+
+        solar = _solar_watts(data)
+        threshold = PV_PASS_STOP_W if self._returning else PV_PASS_MIN_W
+        if solar < threshold:
+            self._end_return()
+            return False
+
+        self._returning = True
+        self._return_watts = solar
+        return True
+
+    def _return_floor(self, data: dict[str, Any], cap: int) -> int:
+        """The discharge floor while PV is exported, or zero.
+
+        The output is never asked for less than the panels carry, or the
+        device throttles the MPPTs down to the limit and clips the harvest. A
+        floor, not a ceiling: the full pack still covers demand above the
+        solar, and the panels coming up raise the limit on the next cycle by
+        themselves.
+        """
+        if not self._returning:
+            return 0
+        return int(min(cap, _solar_watts(data)))
+
+    def _end_return(self) -> None:
+        """End an export episode."""
+        self._returning = False
+        self._return_watts = 0.0
+
     def _output_open(self, data: dict[str, Any]) -> bool:
         """Whether the discharge output carries a limit right now."""
         return (_as_int(data.get("outputLimit")) or 0) > 0

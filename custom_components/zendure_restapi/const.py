@@ -606,6 +606,16 @@ PV_PASS_SETTLE_S = 45
 PV_PASS_DRAIN_W = 20
 PV_PASS_DRAIN_HOLD_S = 300
 
+# ── PV export at the upper SOC bound (v1.11.0) ────────────────────────────
+# At the upper SOC bound the device closes charging, and a full battery with no
+# grid return has nowhere to put a surplus: the device throttles its MPPTs down
+# to the output limit, so a lower limit caps the harvest. With grid return
+# enabled (gridReverse 1) the discharge direction is kept open instead, held at
+# the reported solar, so the surplus exports rather than being clipped. It is a
+# floor, not a ceiling: the full pack still covers demand above the solar. The
+# start/stop hysteresis reuses PV_PASS_MIN_W and PV_PASS_STOP_W; no drain
+# detection is needed, since the pack is full and the export is the goal.
+
 # SOC protection with Price Control (v1.7.6): wait at most this long for
 # the cheapest quarter, and never while the battery sits this many points
 # under its floor: then it charges at once.
