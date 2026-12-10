@@ -166,51 +166,9 @@ class TrimMixin:
 
         self._track_follow(charging, current, grid)
 
-        # ── What has arrived since the last look ─────────────────────
-        # Movement in the direction the outstanding order predicted counts as
-        # that order landing. Movement the other way is the house, and must
-        # not be credited: over-crediting would let the loop order the same
-        # watts twice, which is the whole thing this avoids.
-        if self._prev_grid is not None and self._pending != 0.0:
-            moved = grid - self._prev_grid
-            if (self._pending < 0 < -moved) or (self._pending > 0 < moved):
-                if abs(moved) >= abs(self._pending):
-                    self._pending = 0.0
-                else:
-                    self._pending -= moved
-        self._prev_grid = grid
+        self._trim_arrival(grid)
 
-        buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
-
-        # Every sample is a fresh measurement, but not a fresh error: the part
-        # already ordered and still on its way is subtracted before correcting.
-        effective = (grid - buffer) + self._pending
-        step = effective * self._trim_factor()
-
-        # A discharge limit removes watts from the grid, a charge limit adds
-        # them, so the same intent moves the two the opposite way.
-        target = int(_clamp(
-            current - step if charging else current + step,
-            0,
-            self._limit_cap(data, charging),
-        ))
-
-        # The floor keeps the direction alive at at least this much, and blocks
-        # the hand-back at zero: letting the trim loop release a limit the
-        # setting demands would only have the mode loop restore it next poll.
-        floor = self.settings.get_int(_pick(charging, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
-        if floor > 0 and target < floor:
-            target = int(min(floor, self._limit_cap(data, charging)))
-        # The trim loop does not end a direction either (v1.7.5): ending is
-        # the mode loop's, after two cycles in a row with nothing to do, or the
-        # stop rule's. Seen after short peaks: a trim step on a lagging reading
-        # took the limit to 0 and the next demand needed a new start.
-        if current > 0 and target < min(RUN_FLOOR_W, current):
-            target = min(RUN_FLOOR_W, current)
-        # A higher demand waits Raise after before a running discharge goes up
-        # for it (v1.8.3); lower goes at once.
-        if not charging:
-            target = self._hold_raise(current, target, grid)
+        target, buffer = self._trim_target(data, charging, grid, current)
 
         delta = target - current
         # Adjustments only. This loop never opens a direction — it is entered
@@ -237,6 +195,62 @@ class TrimMixin:
             "trim | %s %sW -> %sW | grid=%.0fW buffer=%sW pending=%.0fW",
             direction, current, target, grid, buffer, self._pending,
         )
+
+    def _trim_arrival(self, grid: float) -> None:
+        """Credit what has arrived since the last look against the outstanding order.
+
+        Movement in the direction the outstanding order predicted counts as
+        that order landing. Movement the other way is the house, and must not
+        be credited: over-crediting would let the loop order the same watts
+        twice, which is the whole thing this avoids.
+        """
+        if self._prev_grid is not None and self._pending != 0.0:
+            moved = grid - self._prev_grid
+            if (self._pending < 0 < -moved) or (self._pending > 0 < moved):
+                if abs(moved) >= abs(self._pending):
+                    self._pending = 0.0
+                else:
+                    self._pending -= moved
+        self._prev_grid = grid
+
+    def _trim_target(
+        self, data: dict[str, Any], charging: bool, grid: float, current: int
+    ) -> tuple[int, int]:
+        """The limit the trim loop wants this cycle, and the buffer it used.
+
+        Every sample is a fresh measurement, but not a fresh error: the part
+        already ordered and still on its way is subtracted before correcting.
+        A discharge limit removes watts from the grid, a charge limit adds
+        them, so the same intent moves the two the opposite way.
+        """
+        buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
+        effective = (grid - buffer) + self._pending
+        step = effective * self._trim_factor()
+
+        target = int(_clamp(
+            current - step if charging else current + step,
+            0,
+            self._limit_cap(data, charging),
+        ))
+
+        # The floor keeps the direction alive at at least this much, and blocks
+        # the hand-back at zero: letting the trim loop release a limit the
+        # setting demands would only have the mode loop restore it next poll.
+        floor = self.settings.get_int(_pick(charging, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
+        if floor > 0 and target < floor:
+            target = int(min(floor, self._limit_cap(data, charging)))
+        # The trim loop does not end a direction either (v1.7.5): ending is
+        # the mode loop's, after two cycles in a row with nothing to do, or the
+        # stop rule's. Seen after short peaks: a trim step on a lagging reading
+        # took the limit to 0 and the next demand needed a new start.
+        if current > 0 and target < min(RUN_FLOOR_W, current):
+            target = min(RUN_FLOOR_W, current)
+        # A higher demand waits Raise after before a running discharge goes up
+        # for it (v1.8.3); lower goes at once.
+        if not charging:
+            target = self._hold_raise(current, target, grid)
+
+        return target, buffer
 
     def _trim_factor(self) -> float:
         """How much of each trim correction to apply, as a fraction.
