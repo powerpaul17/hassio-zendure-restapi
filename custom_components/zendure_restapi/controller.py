@@ -887,11 +887,36 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         )
 
     async def _apply_quick(self, data: dict[str, Any], charging: bool) -> None:
-        """Charge or discharge at the configured maximum, ignoring the meter."""
+        """Charge or discharge at the configured maximum, ignoring the meter.
+
+        The pass-through applies here too (v1.11.0): at the lower bound the
+        discharge is capped at the panels, so an empty battery still passes PV
+        to the house, and at the upper bound a full battery with grid return
+        on exports its surplus instead of letting the refused charge clip it.
+        """
         if await self._reverse_guard(data, _direction(charging)):
             return
 
-        cap = self._cap(data, charging)
+        if not charging:
+            # Lower-bound pass-through: keep the discharge open, capped at the
+            # reported solar, so the panels reach the house.
+            self._discharge_open(data)
+            cap = self._limit_cap(data, False)
+        elif self._return_open(data):
+            # Upper-bound export: the charge is refused at the upper bound, so
+            # the surplus exports through the discharge direction instead.
+            floor = self._return_floor(data, self._cap(data, False))
+            await self._write_direction(data, AC_MODE_DISCHARGE, floor)
+            self._set_state(
+                "quick",
+                f"exporting {floor} W of PV (battery full)",
+                target=floor,
+                direction="discharge",
+            )
+            return
+        else:
+            cap = self._cap(data, charging)
+
         await self._write_direction(data, _ac_mode(charging), cap)
         self._set_state(
             "quick",
