@@ -1389,6 +1389,36 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             )
             return
 
+        computed = await self._compute_target(data, charging, grid, own, starting)
+        if computed is None:
+            return
+        target, current_val = computed
+
+        # Ending a direction is always written (v1.9.0): with a mode threshold
+        # above the run floor, the step from the floor to 0 would count as
+        # settled and the small limit would stay.
+        ending = target <= 0 < current_val
+        if await self._settle_or_report(direction, current_val, target, starting, ending):
+            return
+
+        await self._write_direction(data, _ac_mode(charging), target, key=_limit_key(charging))
+        if not charging and target > 0 and self._passing and self._pass_since is None:
+            # The settle window runs from the moment the output carries power.
+            self._pass_since = dt_util.utcnow()
+
+        if starting and await self._reverse_guard(data, _direction(charging)):
+            return
+
+        self._book_step(charging, direction, target, own, grid, starting)
+
+    async def _compute_target(
+        self, data: dict[str, Any], charging: bool, grid: float, own: float, starting: bool
+    ) -> tuple[int, int] | None:
+        """The limit to write this cycle, and the one the device currently holds.
+
+        Returns ``(target, current_val)``, or ``None`` when the stop rule ended
+        the direction and nothing should be written.
+        """
         factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
         buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
         cap = self._limit_cap(data, charging)
@@ -1409,8 +1439,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Stop below comes before the floor and before the "settled" shortcut: on
         # 20 W of demand and a limit of 20 W the shortcut returns every cycle, and
         # a floor would keep the direction alive at its own value (v1.7.4).
-        if not starting and await self._stop_below(data, direction, raw):
-            return
+        if not starting and await self._stop_below(data, _direction(charging), raw):
+            return None
 
         target = int(_clamp(raw, 0, cap))
 
@@ -1423,11 +1453,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if floor > 0 and target < floor:
             target = int(min(floor, cap))
 
-        key = _limit_key(charging)
-        current = data.get(key)
-        try:
-            current_val = int(current)
-        except (TypeError, ValueError):
+        current_val = _as_int(data.get(_limit_key(charging)))
+        if current_val is None:
             current_val = -1
 
         # A running direction is not ended by one cycle with nothing to do
@@ -1447,37 +1474,36 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if not starting and not charging and current_val > 0:
             target = self._hold_raise(current_val, target, grid)
 
-        # Ending a direction is always written (v1.9.0): with a mode threshold
-        # above the run floor, the step from the floor to 0 would count as
-        # settled and the small limit would stay.
-        ending = target <= 0 < current_val
-        if await self._settle_or_report(direction, current_val, target, starting, ending):
-            return
+        return target, current_val
 
-        await self._write_direction(data, _ac_mode(charging), target, key=key)
-        if not charging and target > 0 and self._passing and self._pass_since is None:
-            # The settle window runs from the moment the output carries power.
-            self._pass_since = dt_util.utcnow()
+    def _book_step(
+        self,
+        charging: bool,
+        direction: str,
+        target: int,
+        own: float,
+        grid: float,
+        starting: bool,
+    ) -> None:
+        """Record a written step: what is outstanding, and the direction now runs.
 
-        if starting and await self._reverse_guard(data, _direction(charging)):
-            return
+        This loop knows the outstanding amount exactly, because it has the
+        measured battery power: whatever the new limit asks for beyond what
+        the device is actually delivering is still on its way. Setting it here
+        rather than adding to it is what keeps the two loops from ordering the
+        same watts — the trim loop would otherwise re-order them from a reading
+        that is a sample or two behind.
 
-        # This loop knows the outstanding amount exactly, because it has the
-        # measured battery power: whatever the new limit asks for beyond what
-        # the device is actually delivering is still on its way. Setting it
-        # here rather than adding to it is what keeps the two loops from
-        # ordering the same watts — the trim loop would otherwise re-order
-        # them from a reading that is a sample or two behind.
-        #
-        # The difference is taken signed. Clamping it at zero booked increases
-        # and silently dropped reductions, which made the loop asymmetric in
-        # exactly the direction that costs money: on a falling load or a mode
-        # change the trim loop saw the whole deviation as fresh, ordered a
-        # second reduction on top of the one already in flight, and drove the
-        # limit to zero. The battery then stopped, and the mode loop needed a
-        # start plus a settling hold — some thirty seconds of doing nothing,
-        # observed three times with an identical signature:
-        # 3000 W running, target 167 W, outstanding booked as nought.
+        The difference is taken signed. Clamping it at zero booked increases
+        and silently dropped reductions, which made the loop asymmetric in
+        exactly the direction that costs money: on a falling load or a mode
+        change the trim loop saw the whole deviation as fresh, ordered a second
+        reduction on top of the one already in flight, and drove the limit to
+        zero. The battery then stopped, and the mode loop needed a start plus a
+        settling hold — some thirty seconds of doing nothing, observed three
+        times with an identical signature: 3000 W running, target 167 W,
+        outstanding booked as nought.
+        """
         actual = own if not charging else -own
         outstanding = target - actual
         self._pending = outstanding if charging else -outstanding
@@ -1505,6 +1531,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # _trim rather than avoided by standing still.
         self._trim_direction = direction if target > 0 else None
 
+        factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
         self._set_state(
             "starting" if starting else "balancing",
             f"grid {grid:.0f} W, battery {own:.0f} W, factor {factor}",
