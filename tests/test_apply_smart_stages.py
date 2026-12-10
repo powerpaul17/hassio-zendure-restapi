@@ -7,6 +7,7 @@ refactor that changes a phase's contract fails where the change is.
 
 import asyncio
 from datetime import timedelta
+from unittest.mock import AsyncMock
 
 from custom_components.zendure_restapi import controller as C
 
@@ -135,3 +136,89 @@ def test_settle_reports_a_held_discharge(monkeypatch):
     assert run(c._settle_or_report("discharge", 100, 100, False, False)) is True
     assert c._trim_direction == "discharge"
     assert "holds at 100 W" in c._set_state.call_args.args[1]
+
+
+# ── _compute_target ───────────────────────────────────────────────────────
+
+def _smart_step_controller(monkeypatch, **settings):
+    c = make_controller(C.MODE_SMART_MATCHING)
+    c.settings = FakeSettings({
+        C.OPT_CHARGE_BUFFER: 0,
+        C.OPT_DISCHARGE_BUFFER: 0,
+        C.OPT_MIN_CHARGE_POWER: 0,
+        C.OPT_MIN_DISCHARGE_POWER: 0,
+        **settings,
+    })
+    monkeypatch.setattr(c, "_limit_cap", lambda data, charging: 3000)
+    monkeypatch.setattr(c, "_stop_below", AsyncMock(return_value=False))
+    monkeypatch.setattr(c, "_hold_raise", lambda current, target, grid: target)
+    c._zero_once = False
+    return c
+
+
+def test_compute_target_soaks_up_export_when_charging(monkeypatch):
+    c = _smart_step_controller(monkeypatch)
+    data = {"inputLimit": 400, "outputLimit": 0}
+
+    result = run(c._compute_target(data, charging=True, grid=-500, own=0, starting=False))
+
+    assert result == (500, 400)
+
+
+def test_compute_target_returns_none_when_the_stop_rule_ends_it(monkeypatch):
+    c = _smart_step_controller(monkeypatch)
+    monkeypatch.setattr(c, "_stop_below", AsyncMock(return_value=True))
+
+    assert run(c._compute_target({}, charging=False, grid=0, own=0, starting=False)) is None
+
+
+def test_compute_target_raises_the_floor(monkeypatch):
+    c = _smart_step_controller(monkeypatch, **{C.OPT_MIN_CHARGE_POWER: 200})
+    data = {"inputLimit": 0, "outputLimit": 0}
+
+    target, current_val = run(c._compute_target(data, charging=True, grid=-50, own=0, starting=False))
+
+    assert target == 200, "a floor raises the target above what the meter asks"
+
+
+# ── _book_step ─────────────────────────────────────────────────────────────
+
+def test_book_step_records_a_start(monkeypatch):
+    c = make_controller(C.MODE_SMART_MATCHING)
+    monkeypatch.setattr(c, "_hold_cycles", lambda: 3)
+    c._last_direction = None
+    c._stopped = "discharge"
+
+    c._book_step(charging=True, direction="charge", target=500, own=-100, grid=-500, starting=True)
+
+    assert c._pending == 400
+    assert c._prev_grid == -500
+    assert c._hold == 3 and c._stopped is None
+    assert c._last_direction == "charge" and c._trim_direction == "charge"
+    assert "starting" in c._set_state.call_args.args[0]
+
+
+# ── _trim_target / _trim_arrival ──────────────────────────────────────────
+
+def test_trim_target_moves_the_limit_against_the_meter(monkeypatch):
+    c = make_controller(C.MODE_SMART_MATCHING)
+    c.settings = FakeSettings({C.OPT_CHARGE_BUFFER: 0, C.OPT_DISCHARGE_BUFFER: 0,
+                               C.OPT_MIN_CHARGE_POWER: 0, C.OPT_MIN_DISCHARGE_POWER: 0})
+    monkeypatch.setattr(c, "_trim_factor", lambda: 0.5)
+    monkeypatch.setattr(c, "_limit_cap", lambda data, charging: 3000)
+    monkeypatch.setattr(c, "_hold_raise", lambda current, target, grid: target)
+    c._pending = 0.0
+
+    target, buffer = c._trim_target({}, charging=True, grid=-100, current=500)
+
+    assert (target, buffer) == (550, 0)
+
+
+def test_trim_arrival_credits_a_landing_order(monkeypatch):
+    c = make_controller(C.MODE_SMART_MATCHING)
+    c._prev_grid = 100
+    c._pending = 50.0
+
+    c._trim_arrival(grid=200)
+
+    assert c._pending == 0.0 and c._prev_grid == 200
