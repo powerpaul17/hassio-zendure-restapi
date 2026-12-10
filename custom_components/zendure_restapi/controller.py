@@ -75,6 +75,7 @@ from .const import (
     PACK_STATE_CHARGING,
     AC_MODE_CHARGE,
     AC_MODE_DISCHARGE,
+    REST_LIMITS,
     CONTROL_DEADBAND,
     RUN_FLOOR_W,
     STALE_LIMIT_S,
@@ -128,7 +129,7 @@ from .const import (  # noqa: F401
 )
 # The controller in parts (v1.8.8): the trim loop, SOC protection and low
 # demand live in their own modules as mixins of ZendureController.
-from .control_util import _as_int, _clamp, _today
+from .control_util import _as_int, _clamp, _today, _ac_mode, _direction, _limit_key, _pick
 from .lowdemand import LowDemandMixin
 from .protection import ProtectionMixin, _refused
 from .trim import TrimMixin
@@ -303,15 +304,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # demand that stood at the entry starts at once.
         self._smart_mode: str | None = None
         self._entry_at: datetime | None = None
-        # PV pass-through at the lower bound (v1.10.1). The settle window runs
-        # from the moment the output carries power, not from the gate opening:
-        # between the two sit the start gate and a direction change, and during
-        # both the pack is charging with the very solar this is about.
-        self._passing = False
-        self._pass_since: datetime | None = None
-        self._pass_drain = 0
-        self._pass_hold_until: datetime | None = None
-        self._pass_watts = 0.0
+        # PV pass-through state lives in the class attributes above; they are
+        # the defaults a controller built without __init__ (tests) also has.
         # Whether the one-time standby command has been sent for this stay in
         # standby. Cleared on the way out, so re-entering sends it again. None
         # until the first standby cycle decides it (v1.6.10): standby that is
@@ -608,39 +602,59 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         data = self.port.snapshot or {}
         if grid is not None and direction is not None and data:
             charging = direction == "charge"
-            buffer = self.settings.get_int(
-                OPT_CHARGE_BUFFER if charging else OPT_DISCHARGE_BUFFER
-            )
+            buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
             want = grid - buffer   # positive: the battery should give more
-            limit = _as_int(data.get("inputLimit" if charging else "outputLimit")) or 0
+            limit = _as_int(data.get(_limit_key(charging))) or 0
             cap = self._limit_cap(data, charging)
             more = want < 0 if charging else want > 0
             if not ((more and limit >= cap) or (not more and limit <= 0)):
                 error = want
         self.measure.grid_sample(now, grid, error)
 
-    def _standby_issue(self, create: bool) -> None:
-        """A repair while the battery draws far more at rest than it should."""
+    def _issue_update(
+        self,
+        suffix: str,
+        *,
+        create: bool,
+        translation_key: str,
+        placeholders: dict[str, str] | None = None,
+        fixable: bool = False,
+        data: dict[str, Any] | None = None,
+    ) -> bool:
+        """Create or delete a repair for this battery's entry; True when it acted.
+
+        Every repair the controller raises shares one shape: an issue id from
+        the entry, a translation key and placeholders, a severity and whether
+        a fix is offered. The four concrete repairs are the differences. The
+        battery name placeholder is added here; the callers supply the rest.
+        """
         entry = getattr(self.port, "config_entry", None)
         hass = self.port.hass
         if entry is None or hass is None:
-            return
-        issue_id = f"standby_draw_{entry.entry_id}"
-        if create:
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="standby_draw",
-                translation_placeholders={
-                    "device": entry.title,
-                    "watts": str(self.measure.standby_draw),
-                },
-            )
-        else:
+            return False
+        issue_id = f"{suffix}_{entry.entry_id}"
+        if not create:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
+            return True
+        kwargs: dict[str, Any] = {
+            "is_fixable": fixable,
+            "severity": ir.IssueSeverity.WARNING,
+            "translation_key": translation_key,
+            "translation_placeholders": {"device": entry.title, **(placeholders or {})},
+        }
+        if data is not None:
+            kwargs["data"] = data
+        ir.async_create_issue(hass, DOMAIN, issue_id, **kwargs)
+        return True
+
+    def _standby_issue(self, create: bool) -> None:
+        """A repair while the battery draws far more at rest than it should."""
+        self._issue_update(
+            "standby_draw",
+            create=create,
+            translation_key="standby_draw",
+            placeholders={"watts": str(self.measure.standby_draw)},
+        )
 
     # ── Main entry point ─────────────────────────────────────────────────
 
@@ -830,7 +844,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """Follow the manual power setpoint; its sign picks the direction."""
         power = self.settings.get_int(OPT_MANUAL_POWER)
         if power == 0:
-            await self._write_many([("inputLimit", 0), ("outputLimit", 0)], data)
+            await self._write_many(REST_LIMITS, data)
             # Both limits are zero, so no direction is running. Leaving the
             # record on the old one kept the rest state from ever firing here.
             self._last_direction = "none"
@@ -838,35 +852,31 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return
 
         charging = power > 0
-        if await self._reverse_guard(data, "charge" if charging else "discharge"):
+        if await self._reverse_guard(data, _direction(charging)):
             return
 
         cap = self._cap(data, charging)
         limit = int(_clamp(abs(power), 0, cap))
-        await self._write_direction(
-            data, AC_MODE_CHARGE if charging else AC_MODE_DISCHARGE, limit
-        )
+        await self._write_direction(data, _ac_mode(charging), limit)
         self._set_state(
             "manual",
             f"setpoint {power} W{_refused(data, charging)}",
             target=limit,
-            direction="charge" if charging else "discharge",
+            direction=_direction(charging),
         )
 
     async def _apply_quick(self, data: dict[str, Any], charging: bool) -> None:
         """Charge or discharge at the configured maximum, ignoring the meter."""
-        if await self._reverse_guard(data, "charge" if charging else "discharge"):
+        if await self._reverse_guard(data, _direction(charging)):
             return
 
         cap = self._cap(data, charging)
-        await self._write_direction(
-            data, AC_MODE_CHARGE if charging else AC_MODE_DISCHARGE, cap
-        )
+        await self._write_direction(data, _ac_mode(charging), cap)
         self._set_state(
             "quick",
             f"{'charging' if charging else 'discharging'} at maximum{_refused(data, charging)}",
             target=cap,
-            direction="charge" if charging else "discharge",
+            direction=_direction(charging),
         )
 
     async def _apply_smart(self, data: dict[str, Any], mode: str) -> None:
@@ -1143,7 +1153,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     async def _stand_aside(self, data: dict[str, Any], other: "ZendureController") -> None:
         """Stop this battery while another one steers on the grid."""
-        await self._write_many([("inputLimit", 0), ("outputLimit", 0)], data)
+        await self._write_many(REST_LIMITS, data)
         self._owns_limits = False
         self._last_direction = "none"
         self._pending = 0.0
@@ -1219,7 +1229,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             if current in ("none", wanted):
                 return False
 
-            await self._write_many([("inputLimit", 0), ("outputLimit", 0)], data)
+            await self._write_many(REST_LIMITS, data)
             self._owns_limits = False
             self._last_direction = "none"
             self._reverse_until = now + timedelta(seconds=delay)
@@ -1251,15 +1261,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         fresh start, which then waits for an idle state the device cannot reach
         while it is still executing that very limit.
         """
-        def as_int(key: str) -> int:
-            try:
-                return int(data.get(key) or 0)
-            except (TypeError, ValueError):
-                return 0
-
-        if as_int("outputLimit") > 0:
+        if (_as_int(data.get("outputLimit")) or 0) > 0:
             return "discharge"
-        if as_int("inputLimit") > 0:
+        if (_as_int(data.get("inputLimit")) or 0) > 0:
             return "charge"
         return "none"
 
@@ -1274,10 +1278,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         commanded = 0
         for key in ("inputLimit", "outputLimit"):
-            try:
-                commanded = max(commanded, int(data.get(key) or 0))
-            except (TypeError, ValueError):
-                pass
+            commanded = max(commanded, _as_int(data.get(key)) or 0)
         self._commanded = commanded
 
         # The measured half of this test can be older than it looks. The mode
@@ -1313,7 +1314,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         idle: bool,
     ) -> None:
         """Compute and apply one correction."""
-        direction = "charge" if charging else "discharge"
+        direction = _direction(charging)
         # Whether this is a genuine direction change is a property of the
         # device, not of what this controller remembers doing.
         starting = self._device_direction(data) != direction
@@ -1328,9 +1329,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return
 
         factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
-        buffer = self.settings.get_int(
-            OPT_CHARGE_BUFFER if charging else OPT_DISCHARGE_BUFFER
-        )
+        buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
         cap = self._limit_cap(data, charging)
 
         # Both buffers mean the same thing: how many watts of grid import to
@@ -1359,13 +1358,11 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # floor of 200 W and a 90 W house, the battery supplies 200 W and the
         # remainder goes to the grid. Zero-on-the-meter therefore only holds
         # while both floors are at 0, which is the default.
-        floor = self.settings.get_int(
-            OPT_MIN_CHARGE_POWER if charging else OPT_MIN_DISCHARGE_POWER
-        )
+        floor = self.settings.get_int(_pick(charging, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
         if floor > 0 and target < floor:
             target = int(min(floor, cap))
 
-        key = "inputLimit" if charging else "outputLimit"
+        key = _limit_key(charging)
         current = data.get(key)
         try:
             current_val = int(current)
@@ -1417,16 +1414,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             )
             return
 
-        await self._write_direction(
-            data, AC_MODE_CHARGE if charging else AC_MODE_DISCHARGE, target, key=key
-        )
+        await self._write_direction(data, _ac_mode(charging), target, key=key)
         if not charging and target > 0 and self._passing and self._pass_since is None:
             # The settle window runs from the moment the output carries power.
             self._pass_since = dt_util.utcnow()
 
-        if starting and await self._reverse_guard(
-            data, "charge" if charging else "discharge"
-        ):
+        if starting and await self._reverse_guard(data, _direction(charging)):
             return
 
         # This loop knows the outstanding amount exactly, because it has the
@@ -1486,13 +1479,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         clamps it — but it makes the reported target a number that can never be
         reached, which is misleading when reading the dashboard.
         """
-        setting = self.settings.get_int(
-            OPT_MAX_CHARGE_POWER if charging else OPT_MAX_DISCHARGE_POWER
-        )
-        try:
-            device = int(data.get(DEVICE_CAP_KEY[charging]) or 0)
-        except (TypeError, ValueError):
-            device = 0
+        setting = self.settings.get_int(_pick(charging, OPT_MAX_CHARGE_POWER, OPT_MAX_DISCHARGE_POWER))
+        device = _as_int(data.get(DEVICE_CAP_KEY[charging])) or 0
         if device > 0:
             return min(setting, device)
         return setting
@@ -1542,8 +1530,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         idle = (
             self._last_direction == "none"
-            and int(data.get("inputLimit") or 0) == 0
-            and int(data.get("outputLimit") or 0) == 0
+            and (_as_int(data.get("inputLimit")) or 0) == 0
+            and (_as_int(data.get("outputLimit")) or 0) == 0
         )
 
         if not idle:
@@ -2023,28 +2011,13 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         return True
 
     def _restart_issue(self, create: bool, limit_in: int = 0, limit_out: int = 0) -> None:
-        entry = getattr(self.port, "config_entry", None)
-        hass = self.port.hass
-        if entry is None or hass is None:
-            return
-        issue_id = f"restart_limits_{entry.entry_id}"
-        self._restart_issue_up = create
-        if create:
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="restart_limits",
-                translation_placeholders={
-                    "device": entry.title,
-                    "input": str(limit_in),
-                    "output": str(limit_out),
-                },
-            )
-        else:
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        if self._issue_update(
+            "restart_limits",
+            create=create,
+            translation_key="restart_limits",
+            placeholders={"input": str(limit_in), "output": str(limit_out)},
+        ):
+            self._restart_issue_up = create
 
     def _stop_key(self) -> str:
         """Which battery `_OPEN_LIMITS` means: its entry, else its device."""
@@ -2082,28 +2055,15 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def _stale_limit_issue(self, create: bool, limit_in: int = 0, limit_out: int = 0) -> None:
         entry = getattr(self.port, "config_entry", None)
-        hass = self.port.hass
         self._stale_issue = create
-        if entry is None or hass is None:
-            return
-        issue_id = f"stale_limit_{entry.entry_id}"
-        if create:
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=True,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="stale_limit",
-                translation_placeholders={
-                    "device": entry.title,
-                    "input": str(limit_in),
-                    "output": str(limit_out),
-                },
-                data={"entry_id": entry.entry_id},
-            )
-        else:
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        self._issue_update(
+            "stale_limit",
+            create=create,
+            translation_key="stale_limit",
+            placeholders={"input": str(limit_in), "output": str(limit_out)},
+            fixable=True,
+            data={"entry_id": entry.entry_id} if entry is not None else None,
+        )
 
     def _stale_ignored(self) -> bool:
         """Whether the standby repair is ignored on this battery (v1.8.10)."""
@@ -2157,23 +2117,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def _issue(self, create: bool) -> None:
         """A repair in Home Assistant while a second controller is active."""
-        entry = getattr(self.port, "config_entry", None)
-        hass = self.port.hass
-        if entry is None or hass is None:
-            return
-        issue_id = f"second_controller_{entry.entry_id}"
-        if create:
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="second_controller",
-                translation_placeholders={"device": entry.title, "count": str(SECOND_CONTROLLER_COUNT)},
-            )
-        else:
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        self._issue_update(
+            "second_controller",
+            create=create,
+            translation_key="second_controller",
+            placeholders={"count": str(SECOND_CONTROLLER_COUNT)},
+        )
 
     # ── Writes ───────────────────────────────────────────────────────────
 

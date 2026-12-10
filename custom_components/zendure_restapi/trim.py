@@ -33,7 +33,7 @@ from .const import (
     OPT_TRIM_THRESHOLD,
     OPT_TRIM_FACTOR,
 )
-from .control_util import _clamp
+from .control_util import _as_int, _clamp, _limit_key, _pick
 
 # The controller's own logger, so log settings for it keep covering these lines.
 _LOGGER = logging.getLogger(__package__ + ".controller")
@@ -149,11 +149,8 @@ class TrimMixin:
             # ignores is the write traffic the bound check exists to stop;
             # the mode loop clears the limit on its next cycle.
             return
-        key = "inputLimit" if charging else "outputLimit"
-        try:
-            current = int(data.get(key) or 0)
-        except (TypeError, ValueError):
-            return
+        key = _limit_key(charging)
+        current = _as_int(data.get(key)) or 0
         if current <= 0:
             # Nothing is running any more; the mode loop decides what is next.
             self._trim_direction = None
@@ -183,9 +180,7 @@ class TrimMixin:
                     self._pending -= moved
         self._prev_grid = grid
 
-        buffer = self.settings.get_int(
-            OPT_CHARGE_BUFFER if charging else OPT_DISCHARGE_BUFFER
-        )
+        buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
 
         # Every sample is a fresh measurement, but not a fresh error: the part
         # already ordered and still on its way is subtracted before correcting.
@@ -203,9 +198,7 @@ class TrimMixin:
         # The floor keeps the direction alive at at least this much, and blocks
         # the hand-back at zero: letting the trim loop release a limit the
         # setting demands would only have the mode loop restore it next poll.
-        floor = self.settings.get_int(
-            OPT_MIN_CHARGE_POWER if charging else OPT_MIN_DISCHARGE_POWER
-        )
+        floor = self.settings.get_int(_pick(charging, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
         if floor > 0 and target < floor:
             target = int(min(floor, self._limit_cap(data, charging)))
         # The trim loop does not end a direction either (v1.7.5): ending is

@@ -212,6 +212,10 @@ METER_SOURCES = (METER_SOURCE_ZENDURE, METER_SOURCE_EXTERNAL, METER_SOURCE_AUTO)
 AC_MODE_CHARGE = 1
 AC_MODE_DISCHARGE = 2
 
+# Both limits to zero: the write that stops the battery, in every mode. The
+# single place the pair is spelled out, so stopping always means the same thing.
+REST_LIMITS: list[tuple[str, int]] = [("inputLimit", 0), ("outputLimit", 0)]
+
 # ── Settings stored in config entry options ──────────────────────────────
 OPT_OPERATION_MODE = "operation_mode"
 OPT_MANUAL_POWER = "manual_power"
@@ -657,7 +661,6 @@ CONTROL_MIN_STEP = 10           # W
 # wanders by on its own, or the loop chases the household into a limit cycle.
 # Observed at a load of about 200 W: 19 writes a minute and a grid swinging
 # between -106 and +122 W. The wander is roughly -30 to +20 W.
-CONTROL_MIN_STEP_FAST = 40      # W
 
 # The gain lives in DEFAULTS[OPT_TRIM_FACTOR], as a percentage of the
 # remaining error per sample. Below 100 for the same reason any feedback loop

@@ -7,6 +7,8 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from .const import AC_MODE_CHARGE, AC_MODE_DISCHARGE
+
 
 def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
@@ -23,3 +25,23 @@ def _as_int(value: Any) -> int | None:
         return int(float(value))
     except (TypeError, ValueError):
         return None
+
+
+def _direction(charging: bool) -> str:
+    """The direction name for a charging flag: "charge" or "discharge"."""
+    return "charge" if charging else "discharge"
+
+
+def _limit_key(charging: bool) -> str:
+    """The device limit key a direction writes: inputLimit or outputLimit."""
+    return "inputLimit" if charging else "outputLimit"
+
+
+def _ac_mode(charging: bool) -> int:
+    """The acMode the device expects for a direction."""
+    return AC_MODE_CHARGE if charging else AC_MODE_DISCHARGE
+
+
+def _pick(charging: bool, charge: Any, discharge: Any) -> Any:
+    """One of two values, chosen by the charging flag."""
+    return charge if charging else discharge

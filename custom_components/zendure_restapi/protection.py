@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     DOMAIN,
     AC_MODE_CHARGE,
+    REST_LIMITS,
     DEVICE_SELF_CHARGE_W,
     PV_PASS_DRAIN_HOLD_S,
     PV_PASS_DRAIN_W,
@@ -327,10 +328,7 @@ class ProtectionMixin:
 
     def _output_open(self, data: dict[str, Any]) -> bool:
         """Whether the discharge output carries a limit right now."""
-        try:
-            return int(data.get("outputLimit") or 0) > 0
-        except (TypeError, ValueError):
-            return False
+        return (_as_int(data.get("outputLimit")) or 0) > 0
 
     def _bounds(self, data: dict[str, Any]) -> tuple[bool, bool]:
         """(full, empty) as this battery must respect them."""
@@ -375,7 +373,7 @@ class ProtectionMixin:
         integration wrote itself is not the device's and goes to 0 (v1.8.7):
         a battery whose small charge was ended by its group would otherwise
         keep charging at its lower bound."""
-        items = [("inputLimit", 0), ("outputLimit", 0)]
+        items = list(REST_LIMITS)
         if direction != "charge" and _soc_bounds(data)[1]:
             held = _as_int(data.get("inputLimit")) or 0
             ours = any(w[0] == held for w in self._last_written.get("inputLimit", ()))

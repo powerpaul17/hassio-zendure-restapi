@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     FOLLOWED_PEAK_S,
+    REST_LIMITS,
     OPT_RAISE_AFTER,
     RAISE_MARGIN_SHARE,
     RAISE_MARGIN_W,
@@ -39,7 +40,7 @@ from .const import (
     OPT_STOP_CHARGE_BELOW,
     OPT_STOP_DISCHARGE_BELOW,
 )
-from .control_util import _today
+from .control_util import _today, _pick
 
 # The controller's own logger, so log settings for it keep covering these lines.
 _LOGGER = logging.getLogger(__package__ + ".controller")
@@ -61,9 +62,7 @@ class LowDemandMixin:
 
     def _stop_limit(self, charging: bool) -> int:
         """The demand under which a running direction stops, 0 when off."""
-        return max(0, self.settings.get_int(
-            OPT_STOP_CHARGE_BELOW if charging else OPT_STOP_DISCHARGE_BELOW
-        ))
+        return max(0, self.settings.get_int(_pick(charging, OPT_STOP_CHARGE_BELOW, OPT_STOP_DISCHARGE_BELOW)))
 
     def _stop_after(self) -> int:
         """Seconds the demand must stay under the limit before a direction stops."""
@@ -92,7 +91,7 @@ class LowDemandMixin:
         after = self._stop_after()
         if waited < after:
             return False
-        await self._write_many([("inputLimit", 0), ("outputLimit", 0)], data)
+        await self._write_many(REST_LIMITS, data)
         self._owns_limits = False
         self._last_direction = "none"
         self._trim_direction = None
