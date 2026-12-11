@@ -42,7 +42,7 @@ def test_a_surcharge_is_kept_to_seven_decimals():
 
 
 def test_every_price_step_takes_seven_decimals():
-    for key in ("import_surcharge", "export_surcharge", "fixed_import_price", "fixed_export_price"):
+    for key in ("import_surcharge", "export_surcharge"):
         assert NUMBERS[key][0].native_step == 0.0000001, key
 
 

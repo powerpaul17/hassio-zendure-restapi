@@ -64,7 +64,6 @@ class ZendureSettings:
             )
             return DEFAULTS[key]
         if key == OPT_PRICE_DECISION:
-            # "fixed_prices" until v1.8.1 is Price bands (v1.8.2).
             return decision_choice(value)
         if key == OPT_SOC_PROTECTION:
             # The switch of v1.7.5 and earlier stored True or False (v1.7.6).

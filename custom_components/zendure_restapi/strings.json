@@ -52,7 +52,7 @@
       },
       "price_control": {
         "title": "Price control",
-        "description": "Sets the Operation mode of a battery from the electricity price: with a cheap and an expensive price, or with a day plan over the prices of today and tomorrow (Nord Pool, EPEX Spot, Zonneplan, …). It is off until you switch it on. With a fixed tariff it follows the sun instead: one mode by day, one by night.",
+        "description": "Sets the Operation mode of a battery from the electricity price: with a cheap and an expensive price, or with a day plan over the prices of today and tomorrow (Nord Pool, EPEX Spot, Zonneplan, …). It is off until you switch it on.",
         "data": {
           "battery_entry": "Battery",
           "price_entity": "Price sensor (price per kWh)",
@@ -60,7 +60,7 @@
         },
         "data_description": {
           "price_contains": "For the day plan. Nord Pool (HACS) with VAT on and no additional costs: spot price incl. VAT. With VAT off: spot price. With your whole tariff in its additional costs: import price. EPEX Spot: Market price sensor: spot price; Total price sensor: import price. Zonneplan: import price.",
-          "price_entity": "Price bands: any sensor with the current price. Day plan: a sensor with a price list — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e or Frank Energie. Fixed tariff: none needed."
+          "price_entity": "Price bands: any sensor with the current price. Day plan: a sensor with a price list — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e or Frank Energie."
         }
       },
       "controller": {
@@ -159,7 +159,7 @@
         },
         "data_description": {
           "price_contains": "For the day plan. Nord Pool (HACS) with VAT on and no additional costs: spot price incl. VAT. With VAT off: spot price. With your whole tariff in its additional costs: import price. EPEX Spot: Market price sensor: spot price; Total price sensor: import price. Zonneplan: import price.",
-          "price_entity": "Price bands: any sensor with the current price. Day plan: a sensor with a price list — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e or Frank Energie. Fixed tariff: none needed."
+          "price_entity": "Price bands: any sensor with the current price. Day plan: a sensor with a price list — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e or Frank Energie."
         }
       },
       "device": {
@@ -225,8 +225,7 @@
       "price_decision": {
         "state": {
           "price_bands": "Price bands",
-          "day_plan": "Day plan",
-          "fixed_tariff": "Fixed tariff"
+          "day_plan": "Day plan"
         },
         "name": "Decision"
       },
@@ -252,12 +251,6 @@
           "direct": "Direct",
           "price_control": "Price Control"
         }
-      },
-      "sunrise_mode": {
-        "name": "Sunrise mode"
-      },
-      "sunset_mode": {
-        "name": "Sunset mode"
       }
     },
     "sensor": {
@@ -364,9 +357,7 @@
           "cheap": "Cheap",
           "between": "In between",
           "expensive": "Expensive",
-          "paused": "Paused (coordinated)",
-          "sun_up": "Day (sun up)",
-          "sun_down": "Night (sun down)"
+          "paused": "Paused (coordinated)"
         },
         "name": "Status",
         "state_attributes": {
@@ -854,26 +845,11 @@
       },
       "copy_response_offset": {
         "name": "Extra response time"
-      },
-      "fixed_import_price": {
-        "name": "Fixed import price"
-      },
-      "fixed_export_price": {
-        "name": "Fixed export price"
-      },
-      "sunrise_offset": {
-        "name": "Sunrise offset"
-      },
-      "sunset_offset": {
-        "name": "Sunset offset"
       }
     },
     "switch": {
       "fanmode": {
         "name": "Fan forced on"
-      },
-      "net_metering": {
-        "name": "Net metering (export = import price)"
       },
       "smart_mode": {
         "name": "Skip flash write"

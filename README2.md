@@ -6,7 +6,7 @@
 
 Local monitoring and control of Zendure SolarFlow batteries over the zenSDK HTTP API, with the Zendure P1 meter, a HomeWizard P1 meter, a YouLess, an EcoTracker, a Shelly Pro 3EM, or any power sensor already in Home Assistant as the grid reading. No cloud account, no MQTT broker, no Bluetooth pairing — the device runs a plain JSON REST server on the LAN and this integration communicates with it directly.
 
-Beyond reading the device, the integration runs its own **controller**: seven operation modes, from non-interfering standby to tracking the meter towards zero grid exchange in both directions, set manually, by an external automation, or by the built-in **Price Control**, which plans the day on dynamic prices, price bands or a fixed tariff, with or without net metering. Around the modes: a trim loop on every meter reading, timers that prevent a kettle or a boiling-water tap from starting or triggering the battery, SOC protection at the lower bound, and a battery that measures its own efficiency per power, usable capacity and house load. Every decision can be recorded second by second in a trace, and the integration builds its own dashboards.
+Beyond reading the device, the integration runs its own **controller**: seven operation modes, from non-interfering standby to tracking the meter towards zero grid exchange in both directions, set manually, by an external automation, or by the built-in **Price Control**, which plans the day on dynamic prices or price bands, with or without net metering. Around the modes: a trim loop on every meter reading, timers that prevent a kettle or a boiling-water tap from starting or triggering the battery, SOC protection at the lower bound, and a battery that measures its own efficiency per power, usable capacity and house load. Every decision can be recorded second by second in a trace, and the integration builds its own dashboards.
 
 > **Actively tested with:** Zendure SolarFlow 3000 Mix AC+ (`solarFlow3000MixAC+`) and the Zendure P1 meter (three-phase, meterType 3)
 
@@ -182,7 +182,7 @@ The meter reports a flat payload with a `deviceId` and **no serial number at all
 
 ## Dashboard
 
-With one battery the dashboard is **Zendure RestAPI** at `/zendure-restapi`. With more than one, every battery has a dashboard of its own at `/zendure-restapi-<last four characters of the serial number>`, titled with its name and the last four — for example **Zendure SolarFlow 3000 Mix AC+ (…a1b2)** at `/zendure-restapi-a1b2` (v1.8.4). A dashboard keeps the address it was made at: when a second battery is added, the first one's dashboard stays at `/zendure-restapi` and only its title changes, at the next start; back to one battery, the title is **Zendure RestAPI** again. A title you gave a dashboard yourself is left unchanged. *Rebuild dashboard* on a battery rebuilds that battery's own. `dashboard/zendure_restapi.yaml` is the dashboard **Zendure RestAPI** in three views, built from standard Home Assistant cards only. The view **Price Control** holds the Price Control device: the switch, its status and decision, the day plan with its charge and discharge periods and the expected margin, a chart of the plan for today and tomorrow (with apexcharts-card), the cheap and the expensive price and the three modes per band (used by both Price bands and the day plan), the fixed tariff when it is chosen, the tariff, losses and margin — every setting a tile with a slider, a select or a toggle (see [Price control](#price-control)) — and the battery and grid now. The view **History** holds four charts (with [apexcharts-card](https://github.com/RomRider/apexcharts-card) installed) and, under them, the [measured diagnostics](#measured-diagnostics): efficiency, battery, and control with the realized margin (one section since v1.7.4). Counters and values that move carry their trend; the efficiencies, the usable capacity and the standby draw show their value only (v1.8.8), as a trend that scales to its own range drew a change of 0.1 point as a deep dip. The view **Zendure RestAPI** has fifteen sections:
+With one battery the dashboard is **Zendure RestAPI** at `/zendure-restapi`. With more than one, every battery has a dashboard of its own at `/zendure-restapi-<last four characters of the serial number>`, titled with its name and the last four — for example **Zendure SolarFlow 3000 Mix AC+ (…a1b2)** at `/zendure-restapi-a1b2` (v1.8.4). A dashboard keeps the address it was made at: when a second battery is added, the first one's dashboard stays at `/zendure-restapi` and only its title changes, at the next start; back to one battery, the title is **Zendure RestAPI** again. A title you gave a dashboard yourself is left unchanged. *Rebuild dashboard* on a battery rebuilds that battery's own. `dashboard/zendure_restapi.yaml` is the dashboard **Zendure RestAPI** in three views, built from standard Home Assistant cards only. The view **Price Control** holds the Price Control device: the switch, its status and decision, the day plan with its charge and discharge periods and the expected margin, a chart of the plan for today and tomorrow (with apexcharts-card), the cheap and the expensive price and the three modes per band (used by both Price bands and the day plan), the tariff, losses and margin — every setting a tile with a slider, a select or a toggle (see [Price control](#price-control)) — and the battery and grid now. The view **History** holds four charts (with [apexcharts-card](https://github.com/RomRider/apexcharts-card) installed) and, under them, the [measured diagnostics](#measured-diagnostics): efficiency, battery, and control with the realized margin (one section since v1.7.4). Counters and values that move carry their trend; the efficiencies, the usable capacity and the standby draw show their value only (v1.8.8), as a trend that scales to its own range drew a change of 0.1 point as a deep dip. The view **Zendure RestAPI** has fifteen sections:
 
 | Section | Content |
 |---|---|
@@ -236,13 +236,12 @@ Entity IDs in the file were derived from the device name *Zendure SolarFlow 3000
 
 ![\<image of the Price Control tab\>](images/dashboard_price.png)
 
-*The Price Control view: the day plan for today and tomorrow, measured up to now and planned after it, which quarters charge and which discharge, and the expected margin. With net metering on, the export price follows the import price.*
+*The Price Control view: the day plan for today and tomorrow, measured up to now and planned after it, which quarters charge and which discharge, and the expected margin. With the export factor and surcharge set to the import factor and surcharge, the export price follows the import price.*
 
-Three ways to decide, chosen with *Decision*:
+Two ways to decide, chosen with *Decision*:
 
 - **Price bands** (`price_bands`; called *Fixed prices*, `fixed_prices`, until v1.8.1). At or below the **cheap price** the battery charges, at or above the **expensive price** it discharges, and in between it follows the meter or rests. Any sensor that gives the current price per kWh will do: EPEX Spot, Nord Pool, Zonneplan, Frank Energie, or a template of your own.
 - **Day plan.** Over the prices of today and tomorrow from a price sensor with a price list — **EPEX Spot** or **Nord Pool** from HACS, the **Zonneplan** integration and [others](#other-price-sources-epex-spot-zonneplan-and-more) — it determines for every quarter of an hour whether to charge, discharge or do neither — with an import price and an export price each from its own formula, the conversion losses on both sides, wear, and a minimum margin per kWh that every cycle must clear.
-- **Fixed tariff** (`fixed_tariff`, v1.8.2). For a fixed-price contract, without a price sensor: one mode by day and one by night, by the sun. See [Fixed tariff](#fixed-tariff).
 
 ### Modes per band
 
@@ -259,18 +258,14 @@ Both decision methods drive the battery through three modes, chosen per band: th
 
 #### Presets: the modes follow your choice
 
-Switching *Decision*, or switching *Net metering* on or off, fills the three modes in once with the presets for that choice. After that they are yours to change; the next switch fills them in again.
+Switching *Decision* fills the three modes in once with the presets for that choice. After that they are yours to change; the next switch fills them in again.
 
 | Choice | Cheap price mode | Expensive price mode | In-between mode |
 |---|---|---|---|
-| Price bands, net metering off | `quick_charge` | `smart_discharge_only` | `smart_matching` |
-| Price bands, net metering on | `quick_charge` | `smart_discharge_only` | `smart_matching` |
-| Day plan, net metering on | `quick_charge` | `quick_discharge` | `standby` |
-| Day plan, net metering off | `quick_charge` | `quick_discharge` | `smart_matching` |
+| Price bands | `quick_charge` | `smart_discharge_only` | `smart_matching` |
+| Day plan | `quick_charge` | `quick_discharge` | `smart_matching` |
 
-The fixed tariff has two modes of its own, filled in the same way: see [Fixed tariff](#fixed-tariff).
-
-Rationale. *Price bands* knows only the current price, so it covers the house rather than sells, and holds the grid at zero in between: that is how the battery stores solar surplus at all. The day plan knows the day ahead, and selling at full power in the highest-price quarters is where its value lies. With net metering the day plan performs best with the battery resting in between: the plan already moves the energy to where the price spread is, and holding the grid at zero would spend energy set aside for a higher-price quarter. Once net metering ends, the export price of solar surplus is far lower than what it saves later, and holding the grid at zero in between becomes profitable again. The figures are in [Replays](#replays).
+Rationale. *Price bands* knows only the current price, so it covers the house rather than sells, and holds the grid at zero in between: that is how the battery stores solar surplus at all. The day plan knows the day ahead, and selling at full power in the highest-price quarters is where its value lies. Holding the grid at zero in between is the profitable default once the export price of solar surplus is far lower than what a stored kWh saves later (the 2027 rules); with net metering — export priced at the import price — the day plan performs best resting in between, which you can still set by choosing `standby` as the in-between mode. The figures are in [Replays](#replays).
 
 #### Why not store surplus solar between price blocks?
 
@@ -293,27 +288,23 @@ Price control is a device of its own, linked to one battery — this integration
 | Entity | What it does | Default |
 |---|---|---|
 | Price Control (`switch.price_control`) | on or off | off |
-| Decision | `price_bands` (Price bands), `day_plan` or `fixed_tariff`; a stored `fixed_prices` of v1.8.1 and earlier reads as `price_bands` and is stored anew | `price_bands` |
+| Decision | `price_bands` (Price bands) or `day_plan` | `price_bands` |
 | Cheap price | Price bands: at or below, the cheap-price mode, in the currency Home Assistant is set to | 0.15 |
 | Expensive price | Price bands: at or above, the expensive-price mode | 0.35 |
 | Cheap price mode | both: `quick_charge` (from the grid at full power) or `smart_charge_only` (surplus only) | preset |
 | Expensive price mode | both: `smart_discharge_only` (cover the house, no export) or `quick_discharge` (sell at full power) | preset |
 | In-between mode | both: `smart_matching` (grid at zero) or `standby`; also without a usable price | preset |
-| Net metering (export = import price) | day plan: how exports are valued, see [Net metering](#net-metering-and-the-export-price); both: switching it fills in the presets | off |
 | Import factor, Import surcharge | day plan: import price = spot × factor + surcharge | 1.21, 0.1308481 |
-| Export factor, Export surcharge | day plan: export price = spot × factor + surcharge, when net metering is off | 1.00, 0.02 |
+| Export factor, Export surcharge | day plan: export price = spot × factor + surcharge; to value an exported kWh at the import price (net metering), set them to the import factor and surcharge | 1.00, 0.02 |
 | Wear cost | day plan: per kWh taken from the cells when discharging; charging carries none | 0.02 |
 | Minimum margin | day plan: per kWh, below this no cycle | 0.02 |
 | Expected house load | day plan: the part of a discharge that covers the house and is worth the import price; the rest is sold. The steady load in the discharge hours, without short peaks ([more](#a-cherry-picker-not-a-whole-house-battery)) | 400 W |
 | Charge efficiency, Discharge efficiency | day plan: grid to cells, cells to house | 95 %, 95 % |
 | Electricity price | the price the sensor gives, per kWh in Home Assistant's currency | — |
-| Import price, Export price | now, from the formulas; with the fixed tariff the fixed prices | — |
-| Fixed import price, Fixed export price | fixed tariff: the prices of the contract per kWh; export = feed-in compensation minus feed-in costs, may be negative | 0.25, 0.01 |
-| Sunrise mode, Sunset mode | fixed tariff: `smart_charge_only`, `smart_matching`, `smart_discharge_only` or `standby` | preset |
-| Sunrise offset, Sunset offset | fixed tariff: minutes after sunrise and after sunset (negative: before) | 60, −30 min |
-| Plan | day plan: `charge`, `discharge` or `idle` now; the charge and discharge blocks ahead, each with the power its mode runs at, as attributes; `none` (*No day plan*) with Price bands, Fixed tariff or while the day plan cannot plan, with the reason as attribute `reason` (v1.8.10) | — |
+| Import price, Export price | now, from the formulas | — |
+| Plan | day plan: `charge`, `discharge` or `idle` now; the charge and discharge blocks ahead, each with the power its mode runs at, as attributes; `none` (*No day plan*) with Price bands or while the day plan cannot plan, with the reason as attribute `reason` (v1.8.10) | — |
 | Expected margin | day plan: what the plan yields over the prices known, after losses and wear | — |
-| Status | `off`, `no_price`, `no_plan`, `cheap`, `between` or `expensive`, with the fixed tariff `sun_up` or `sun_down`; the target mode and both prices as attributes, and `prices_held` / `prices_held_until` while it runs on a held price list | — |
+| Status | `off`, `no_price`, `no_plan`, `cheap`, `between` or `expensive`; the target mode and both prices as attributes, and `prices_held` / `prices_held_until` while it runs on a held price list | — |
 
 The tariff defaults are a Dutch dynamic contract in 2026: VAT of 21 % over the spot price, plus supplier surcharge and energy tax; and for export, from 2027, the spot price plus two cents, without VAT. The defaults do not change by themselves on 1 January: from 2027, set *Import surcharge* to the energy tax of 2027 plus your purchase cost ([table](#import-surcharge-per-supplier-netherlands)). Set them to your own contract, as [below](#your-tariff). Surcharges, wear and margin are per kWh including VAT.
 
@@ -343,7 +334,7 @@ The day plan does not attempt to run the house from the battery. It uses the bat
 
 - **Short peaks:** a boiling-water tap or kettle reheating, a coffee machine, an induction hob that pulses. From standstill the battery needs 6 to 15 seconds before it delivers, so it would arrive when the peak is over. In the smart modes *Start after* leaves them to the grid, in `standby` they come from the grid anyway; a battery that already discharges goes up for one only after *Raise after* (15 s, v1.8.3); during a quick block the battery already runs at full power and covers them ([Stopping at low demand](#stopping-at-low-demand)).
 - **Very low demand:** below the stop limits (50 W charging and discharging) the fixed loss of the converter takes most of the energy.
-- **Large loads outside the planned blocks:** a car, a heat pump, electric heating, a dryer. With `standby` between the blocks (the preset under net metering) the battery serves them only in the quarters the plan has chosen on price. With `smart_matching` between the blocks (the preset from 2027) it also covers a sustained load, up to its power and as long as it holds energy; that can spend what the plan set aside for the highest-price quarters. The plan cannot anticipate such a load.
+- **Large loads outside the planned blocks:** a car, a heat pump, electric heating, a dryer. With `standby` between the blocks the battery serves them only in the quarters the plan has chosen on price. With `smart_matching` between the blocks (the preset) it also covers a sustained load, up to its power and as long as it holds energy; that can spend what the plan set aside for the highest-price quarters. The plan cannot anticipate such a load.
 
 **Why not cover all loads.** To run every load from the battery, battery and inverter would have to match the largest loads and the whole day's use, and that energy must be purchased or stored first. A home battery of a few kWh has a limited number of kWh to shift each day; the plan spends them where the price difference is largest. Whether a larger battery is cost-effective depends on the prices and the usage; the day plan does not assume one.
 
@@ -400,28 +391,9 @@ This replay is simpler than the one above: it leaves out the standby draw and th
 
 **One writer.** Leave price control off when an automation or planner of your own already sets the Operation mode; two writers would undo each other's choices.
 
-### Fixed tariff
-
-*Since v1.8.2.* For a fixed-price contract with solar panels: Price Control without a price sensor, switching the battery between a mode for the day and one for the night.
-
-**The day** runs from sunrise plus *Sunrise offset* to sunset plus *Sunset offset*, based on the sun at the location configured in Home Assistant, checked every minute. The defaults, 60 minutes after sunrise and 30 minutes before sunset, leave the first hour of weak sunlight to the house and begin covering it before dark. Offsets that close the window (a short winter day) leave no day; where the sun does not rise or set, `sun.sun` decides.
-
-**The modes.** *Sunrise mode* runs by day, *Sunset mode* by night, each `smart_charge_only`, `smart_matching`, `smart_discharge_only` or `standby`. Switching *Decision* to **Fixed tariff**, or *Net metering* on or off, fills them in once:
-
-| Net metering | Sunrise mode | Sunset mode | Why |
-|---|---|---|---|
-| off | `smart_charge_only` | `smart_matching` | by day the surplus goes into the battery and nothing comes out, so it is full for the evening; by night it covers the house |
-| on | `standby` | `standby` | a kWh sent to the grid is credited at the import price, so storing solar yields nothing |
-
-`smart_matching` all day also works, but discharges on every cloud and every load, and may be empty by the evening; `smart_charge_only` retains the solar energy for later.
-
-**The prices.** *Fixed import price* and *Fixed export price* are the prices per kWh of the contract: the export price is the feed-in compensation minus the feed-in costs and may be negative. With *Net metering* on the export price is the import price. They show as *Import price* and *Export price*, give the realized margin of the battery, and provide the advice for *Stop charging below* in the status: the lowest charging power at which storing exceeds exporting, from the losses measured on the reference device (about 44 W fixed while charging). At 0.25 and 0.01 that is 50 W; at a third of the import price 80 W; none when export is worth the import price. Set *Stop charging below* on the battery manually.
-
-**The status** is `sun_up` or `sun_down`, with `day_from` and `day_until` (as HH:MM: today's day until the evening switch, then tomorrow's) and `stop_charging_below_advice` ("50 W", or "storing is not profitable") as attributes. There is no day plan and no expected margin; a price sensor that is still set only shows its price. SOC protection `price_control` has no price list here and charges directly.
-
 ### Setting up spot prices for the day plan
 
-The day plan needs a price sensor with the prices of today and tomorrow. Price bands works with any price sensor; the fixed tariff needs none. The day-ahead price is one price per price area, set once a day for all of Europe, so every dynamic contract works with the bare spot price and your own tariff in Price Control, whatever the supplier is called (see [Your tariff](#your-tariff)). This section uses **EPEX Spot** from HACS ([mampfes/ha_epex_spot](https://github.com/mampfes/ha_epex_spot)), the recommended source: its *Market price* sensor carries the attribute `data`, per quarter of an hour where the source has them, with tomorrow's prices from about 13:00. **Nord Pool** works just as well ([below](#nord-pool-instead-of-epex-spot)); Zonneplan and Frank Energie customers can also use their supplier's own integration ([other price sources](#other-price-sources-epex-spot-zonneplan-and-more)).
+The day plan needs a price sensor with the prices of today and tomorrow. Price bands works with any price sensor. The day-ahead price is one price per price area, set once a day for all of Europe, so every dynamic contract works with the bare spot price and your own tariff in Price Control, whatever the supplier is called (see [Your tariff](#your-tariff)). This section uses **EPEX Spot** from HACS ([mampfes/ha_epex_spot](https://github.com/mampfes/ha_epex_spot)), the recommended source: its *Market price* sensor carries the attribute `data`, per quarter of an hour where the source has them, with tomorrow's prices from about 13:00. **Nord Pool** works just as well ([below](#nord-pool-instead-of-epex-spot)); Zonneplan and Frank Energie customers can also use their supplier's own integration ([other price sources](#other-price-sources-epex-spot-zonneplan-and-more)).
 
 > **Recommended price sensor:** `sensor.epex_spot_data_market_price` (EPEX Spot, Market Price) with *The price sensor holds* set to **Spot price excl. VAT**. The integration applies VAT and supplier and tax surcharges itself, so the result is correct in every country. Do not use the Total Price sensor: its VAT setting differs per installation and causes double or missing VAT. Netherlands (Zonneplan, 2026): import = spot × 1.21 + 0.1308481 €/kWh; feed-in from 2027 = spot + 0.02 €/kWh.
 
@@ -440,7 +412,7 @@ Install ApexCharts Card **before** the dashboard is created: the integration add
 
 **3. Point Price Control at it.** Add Price Control (**Add integration → Zendure RestAPI → Price control**) or, if you have one, open its **Configure**. Choose *Market price* and set *The price sensor holds* to **Spot price excl. VAT**. Set the import factor and surcharge as in [Your tariff](#your-tariff).
 
-**4. Choose the day plan.** Set **Decision** to **Day plan**; in the Netherlands, switch **Net metering** on until 1 January 2027 (it is off by default). Switching either fills in the modes per band with their presets. Straight away the *Plan* sensor shows what it would do, and the *Price Control* tab of the dashboard the charge and discharge periods ahead. Price Control writes nothing while its own switch is off, so you can watch the plan first.
+**4. Choose the day plan.** Set **Decision** to **Day plan**; in the Netherlands, to reproduce net metering until 1 January 2027 set *Export factor* and *Export surcharge* to the *Import factor* and *Import surcharge* (the default is spot + € 0.02). Switching *Decision* fills in the modes per band with their presets. Straight away the *Plan* sensor shows what it would do, and the *Price Control* tab of the dashboard the charge and discharge periods ahead. Price Control writes nothing while its own switch is off, so you can watch the plan first.
 
 **5. Check the price.** Compare **Import price** with what your supplier charges for the current quarter (app or website). A difference of a few tenths of a cent is rounding; more means a surcharge or the VAT setting is off.
 
@@ -515,13 +487,13 @@ Compare **Import price** with your supplier's price for the current quarter, as 
 
 #### Your tariff
 
-Import price = spot × *import factor* + *import surcharge*; export price = spot × *export factor* + *export surcharge*, or the import price while *Net metering* is on ([more](#net-metering-and-the-export-price)). All per kWh including VAT.
+Import price = spot × *import factor* + *import surcharge*; export price = spot × *export factor* + *export surcharge* ([more](#net-metering-and-the-export-price)). All per kWh including VAT.
 
-| Contract | Import factor | Import surcharge | Export | Net metering |
-|---|---|---|---|---|
-| Dutch dynamic contract, 2026 (default tariff) | 1.21 | energy tax + your supplier's purchase cost, incl. VAT: 0.1108481 + the [purchase cost](#import-surcharge-per-supplier-netherlands); default 0.1308481 | — | **switch on** until 31 December 2026 (default off) |
-| The same from 2027 | 1.21 | energy tax + purchase cost, incl. VAT: 0.10648 + the [purchase cost](#import-surcharge-per-supplier-netherlands), for instance 0.12648; set manually, the default stays the 2026 value | factor and surcharge from your contract, default 1.00 and 0.02 (spot + 0.02, no VAT) | off |
-| Other country | 1 + VAT rate, see [other countries](#other-countries) | grid fees, taxes and supplier surcharge per kWh, incl. VAT | factor and surcharge from your contract | off |
+| Contract | Import factor | Import surcharge | Export |
+|---|---|---|---|
+| Dutch dynamic contract, 2026 (default tariff) | 1.21 | energy tax + your supplier's purchase cost, incl. VAT: 0.1108481 + the [purchase cost](#import-surcharge-per-supplier-netherlands); default 0.1308481 | **set the export factor and surcharge to the import factor and surcharge** until 31 December 2026 |
+| The same from 2027 | 1.21 | energy tax + purchase cost, incl. VAT: 0.10648 + the [purchase cost](#import-surcharge-per-supplier-netherlands), for instance 0.12648; set manually, the default stays the 2026 value | factor and surcharge from your contract, default 1.00 and 0.02 (spot + 0.02, no VAT) |
+| Other country | 1 + VAT rate, see [other countries](#other-countries) | grid fees, taxes and supplier surcharge per kWh, incl. VAT | factor and surcharge from your contract |
 
 Your supplier's price page or invoice lists the surcharge and the energy tax per kWh. A supplier that adds a percentage on top of the spot price instead of a fixed amount: multiply it into the import factor, for instance 1.21 × 1.02. Contract bonuses (such as a bonus on solar feed-in) are paid on the invoice and are left out of the day plan.
 
@@ -542,7 +514,7 @@ On a Dutch dynamic contract the import price per kWh is **spot price × 1.21 + e
 | Noord Energie | 0.0190 | 1.21 | 0.1298481 | 0.12548 |
 | Energiek | 0.0180 | 1.21 | 0.1288481 | 0.12448 |
 
-Source: [energievergelijk.nl, dynamic energy contracts](https://www.energievergelijk.nl/dynamisch-energiecontract), purchase costs per kWh as published in October 2026, the ten lowest monthly costs. Prices change; what counts is your own contract. Standing charges and the tax reduction (*heffingskorting*) are per month or per year and do not change a plan per quarter, so they are left out. From 1 January 2027 the energy tax changes: the import surcharge becomes the new energy tax incl. VAT + the purchase cost, and *Net metering* goes off.
+Source: [energievergelijk.nl, dynamic energy contracts](https://www.energievergelijk.nl/dynamisch-energiecontract), purchase costs per kWh as published in October 2026, the ten lowest monthly costs. Prices change; what counts is your own contract. Standing charges and the tax reduction (*heffingskorting*) are per month or per year and do not change a plan per quarter, so they are left out. From 1 January 2027 the energy tax changes: the import surcharge becomes the new energy tax incl. VAT + the purchase cost, and net metering ends, so set the export factor and surcharge back to your contract's values.
 
 ##### Other countries
 
@@ -566,19 +538,17 @@ The United Kingdom bills per half hour, in pounds, with regional network charges
 
 ##### On a fixed-price contract
 
-The battery needs no price sensor and no Price Control on a fixed-price contract: `smart_matching` charges from the solar surplus and discharges to offset household load in the evening. Price Control's [Fixed tariff](#fixed-tariff) does it by the sun: `smart_charge_only` by day, `smart_matching` by night. Leave *Stop charging below* and *Stop discharging below* at their default of 50 W, so small surpluses and small demand are taken too; below that the battery's own losses (about 44 W charging, 33 W discharging, fixed) take most of the energy, which is why they stay above 0.
+The battery needs no price sensor and no Price Control on a fixed-price contract: `smart_matching` charges from the solar surplus and discharges to offset household load in the evening. For a fixed-price contract with solar, set the Operation mode to `smart_charge_only` by day and `smart_matching` by night with an automation on the sun. Leave *Stop charging below* and *Stop discharging below* at their default of 50 W, so small surpluses and small demand are taken too; below that the battery's own losses (about 44 W charging, 33 W discharging, fixed) take most of the energy, which is why they stay above 0.
 
 Storing is profitable when the round-trip efficiency is above (feed-in compensation − feed-in costs) / import price. Example: import 0.25, feed-in compensation 0.16 and feed-in costs 0.15 per kWh: (0.16 − 0.15) / 0.25 = 4 %. The round trip depends on the power, because the converter loses about 44 W while charging and 33 W while discharging, regardless of what it delivers: about 7 % at 50 W, 40 % at 100 W, over 70 % from 300 W (see [Conversion efficiency](#conversion-efficiency)). At 50 W that is just above the 4 % of the example, so storing is still marginally profitable there; below it, it no longer is. That is why the stop limits stay at 50 W and not lower. Under Dutch net metering an exported kWh is worth the import price, so storing yields little until 1 January 2027; from then on every kWh stored instead of exported is worth almost the full import price.
 
 #### Net metering and the export price
 
-With **Net metering** on, the export price is the import price of the same quarter: a kWh you send to the grid is credited at what a kWh from the grid costs at that moment. The *Export price* sensor then shows the same as *Import price*, and the export factor and surcharge are not used. With it off, the export price follows its own formula, spot × export factor + export surcharge.
+To value an exported kWh at the import price of the same quarter (net metering), set *Export factor* and *Export surcharge* to the *Import factor* and *Import surcharge*; The *Export price* sensor then shows the same as *Import price*. Otherwise the export price follows its own formula, spot × export factor + export surcharge.
 
-- **The Netherlands until the end of 2026** (*salderen*): switch it on. From 1 January 2027 switch it off; the day plan then makes fewer cycles, each with a larger spread.
-- **Elsewhere in Europe** exports earn their own, lower price (*net billing*): leave it off and set the export factor and surcharge from your contract.
-- Dutch net metering is settled per year, up to your own consumption. The switch values every exported kWh at the import price, so with a large yearly surplus it is too optimistic.
-
-Switching it also fills in the modes per band with their presets (see [Price control](#price-control)).
+- **The Netherlands until the end of 2026** (*salderen*): set the export factor and surcharge to the import factor and surcharge. From 1 January 2027 set them back (the default is spot + € 0.02); the day plan then makes fewer cycles, each with a larger spread.
+- **Elsewhere in Europe** exports earn their own, lower price (*net billing*): leave the export factor and surcharge at your contract's values.
+- Dutch net metering is settled per year, up to your own consumption. Valuing every exported kWh at the import price is too optimistic with a large yearly surplus.
 
 #### When the day plan does not plan
 
@@ -1023,7 +993,7 @@ Below the lower SOC bound the battery is charged back regardless of strategy, ex
 
 *Since v1.7.6.* Below *minSoc* SOC protection charges from the grid. *SOC protection* is a select since v1.7.6, on a battery; until v1.7.5 it was a switch.
 
-> **In short:** a battery that drops 2 points under its *minSoc* is charged from the grid to its *minSoc* + 5 (since v1.8.6; one point under is the device's own drop at rest and is left unchanged). `direct` does that at once; `price_control` waits for the cheapest quarter within the next 6 hours, or under the *Fixed tariff* for the sun, unless there are no prices or the battery drops 3 points under *minSoc*. `off` leaves it to the device; with a planner of your own that charges the battery itself, `off` is the setting to use.
+> **In short:** a battery that drops 2 points under its *minSoc* is charged from the grid to its *minSoc* + 5 (since v1.8.6; one point under is the device's own drop at rest and is left unchanged). `direct` does that at once; `price_control` waits for the cheapest quarter within the next 6 hours, unless there are no prices or the battery drops 3 points under *minSoc*. `off` leaves it to the device; with a planner of your own that charges the battery itself, `off` is the setting to use.
 
 **A battery on its own.** *SOC protection* (`select.…_soc_protection`) offers:
 
@@ -1031,7 +1001,6 @@ Below the lower SOC bound the battery is charged back regardless of strategy, ex
 - **Why 2 points under, not 1** (v1.8.6): the device closes discharging at *minSoc* itself, and at rest it then reports one point lower within the hour and stays there — seen on a 3000 Mix AC+ for twelve hours without falling further. Charging from there drew energy from the grid only to discharge it again, often in the high-price evening. Until v1.8.5 protection started at one point under.
 - **`direct`** (default): charges as soon as the battery is 2 points under *minSoc*, at full power, to *minSoc* + 5. The switch when on, as in v1.7.5.
 - **`price_control`**: waits for the cheapest period within 6 hours of the moment the battery fell 2 points under *minSoc*, from the price list of this battery's [Price control](#price-control) — whether or not Price control steers the Operation mode. One period is enough: from just under the bound to 5 points above it takes a few minutes at full power. Once it charges, it continues to *minSoc* + 5 whatever the price. While it waits, the device keeps the battery from discharging and the smart modes still charge it from surplus; the *Controller status* carries `soc_protection_waits` (`SOC 9% under the floor 10%: charges at 03:15, 0.21 per kWh (now 0.34)`).
-- **Under the *Fixed tariff*** (since v1.8.2) every quarter costs the same, so `price_control` waits for the sun instead of a price: by day it charges from solar surplus and only from the grid at the end of the day (sunset plus its offset), or after the 6 hours if that comes first; under *minSoc* at night it first waits for the day (sunrise plus its offset) if that comes within the 6 hours. The status reads `SOC 4% under the floor 5%: charges from solar, from the grid at 15:09 at the latest`, or `waits for daylight at 08:32, …`.
 - **Falls back to `direct`**, with the reason in the status, when there is no Price control or no price list, when the 6 hours are over, or when the battery is 3 points or more under *minSoc* (2 until v1.8.5). A battery at its lower bound requires charging, so it is not treated as a trade.
 
 **From the switch to the select.** On updating, a switch that was on reads as `direct`, one that was off as `off`; nothing to set. The entity changes domain: `switch.…_soc_protection` is removed, `select.…_soc_protection` takes its place. An automation that switched it on or off now uses `select.select_option` with `off` or `direct`.
@@ -1340,7 +1309,7 @@ Until v1.6.3 a direction change went out as up to four requests a few millisecon
 | **Select** | 5 | Backup mode, Converter mode, PV export · *disabled by default:* Fan speed mode, Grid standard |
 | **Switch** | 2 | Skip flash write · *disabled by default:* Fan forced on |
 | **Controller** | 24 | Operation mode, Meter source, External meter, Controller status, Manual power, Direction change delay, Max charge power, Max discharge power, Min charge power, Min discharge power, Start discharging at import, Start charging at export, Stop charging below, Stop discharging below, Stop after, Start after, Raise after, Charge buffer, Discharge buffer, Trim strength, SOC protection (select: off, direct, price_control), Trace recording, Mode threshold, Trim threshold |
-| **Price Control entry** | 24 | Price Control (switch), Net metering (export = import price), Decision, Status, Plan, Expected margin, Realized margin, Electricity price, Import price, Export price, Cheap price, Expensive price, Cheap price mode, Expensive price mode, In-between mode, Import factor, Import surcharge, Export factor, Export surcharge, Wear cost, Minimum margin, Expected house load, Charge efficiency, Discharge efficiency |
+| **Price Control entry** | 23 | Price Control (switch), Decision, Status, Plan, Expected margin, Realized margin, Electricity price, Import price, Export price, Cheap price, Expensive price, Cheap price mode, Expensive price mode, In-between mode, Import factor, Import surcharge, Export factor, Export surcharge, Wear cost, Minimum margin, Expected house load, Charge efficiency, Discharge efficiency |
 | **P1 meter entry** | 6 | Grid power total, Phase A/B/C apparent power, Meter type · *disabled by default:* Protocol type |
 | **External P1 meter entry** | 2–4 | Power, Status · *HomeWizard and YouLess:* Energy imported, Energy exported. One entry per meter; a meter from Home Assistant gets the first two. *Status* carries `update_interval`, *Power* the phases where the meter has them. |
 
@@ -1592,6 +1561,10 @@ Nothing breaks, but two things follow. In `quick_charge` at the top the discharg
 ## Changelog
 
 Recent releases are listed in full. Earlier ones are grouped by minor version, keeping the fixes that changed behaviour and dropping the housekeeping.
+
+### v1.11.0 — Net metering and the fixed tariff are settings
+
+**The Net metering switch and the Fixed tariff decision are gone.** Both were shortcuts for what the other settings already do. To value an exported kWh at the import price (net metering), set *Export factor* and *Export surcharge* to the *Import factor* and *Import surcharge*. A fixed-price contract steered by the sun is the Operation mode `smart_charge_only` by day and `smart_matching` by night, set by hand or an automation.
 
 ### v1.10.0 — The device and its regulation split
 

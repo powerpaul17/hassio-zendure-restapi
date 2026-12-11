@@ -1,9 +1,8 @@
 """SOC protection that waits says so in the status text (v1.8.4).
 
 With SOC protection `price_control` a battery under its floor may wait for the
-cheapest quarter, or under the fixed tariff for the sun. Until v1.8.3 that was
-only in the attribute `soc_protection_waits`; the status text showed the mode
-that ran meanwhile, for example "discharging blocked: battery empty".
+cheapest quarter. Until v1.8.3 that was only in the attribute
+`soc_protection_waits`; the status text showed the mode that ran meanwhile, for example "discharging blocked: battery empty".
 """
 
 from types import SimpleNamespace

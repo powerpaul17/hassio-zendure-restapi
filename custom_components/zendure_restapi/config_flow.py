@@ -290,7 +290,7 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_DEVICE_NAME: name,
                 },
                 options={
-                    # Optional since v1.8.2: the fixed tariff needs no price sensor.
+                    # Optional: Price bands works without a price sensor.
                     OPT_PRICE_ENTITY: user_input.get(OPT_PRICE_ENTITY, ""),
                     OPT_PRICE_CONTAINS: user_input.get(OPT_PRICE_CONTAINS, NEW_PRICE_CONTAINS),
                 },

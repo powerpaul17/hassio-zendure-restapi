@@ -52,7 +52,7 @@
       },
       "price_control": {
         "title": "Controlo por preço",
-        "description": "Define o modo de funcionamento de uma bateria pelo preço da eletricidade: com um preço barato e um caro ou com um plano diário sobre os preços de hoje e amanhã (Nord Pool, EPEX Spot, Zonneplan, …). Fica desligado até o ligar. Também pode escolher um cluster de baterias ou o Virtual cluster: o plano diário planeia então para as suas baterias em conjunto e define o modo de funcionamento do cluster. Com uma tarifa fixa segue o sol: um modo de dia, outro à noite.",
+        "description": "Define o modo de funcionamento de uma bateria pelo preço da eletricidade: com um preço barato e um caro ou com um plano diário sobre os preços de hoje e amanhã (Nord Pool, EPEX Spot, Zonneplan, …). Fica desligado até o ligar. Também pode escolher um cluster de baterias ou o Virtual cluster: o plano diário planeia então para as suas baterias em conjunto e define o modo de funcionamento do cluster.",
         "data": {
           "battery_entry": "Bateria ou cluster",
           "price_entity": "Sensor de preço (preço por kWh)",
@@ -159,7 +159,7 @@
         },
         "data_description": {
           "price_contains": "Para o plano diário. Nord Pool (HACS) com IVA e sem custos adicionais: preço spot com IVA. Sem IVA: preço spot. Com toda a tarifa nos custos adicionais: preço de compra. EPEX Spot: sensor Market price: preço spot; sensor Total price: preço de compra. Zonneplan: preço de compra.",
-          "price_entity": "Faixas de preço: qualquer sensor com o preço atual. Plano diário: um sensor com lista de preços — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e ou Frank Energie. Tarifa fixa: não é necessário."
+          "price_entity": "Faixas de preço: qualquer sensor com o preço atual. Plano diário: um sensor com lista de preços — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e ou Frank Energie."
         }
       },
       "device": {
@@ -225,8 +225,7 @@
       "price_decision": {
         "state": {
           "price_bands": "Faixas de preço",
-          "day_plan": "Plano diário",
-          "fixed_tariff": "Tarifa fixa"
+          "day_plan": "Plano diário"
         },
         "name": "Decisão"
       },
@@ -252,12 +251,6 @@
           "direct": "Direta",
           "price_control": "Price Control"
         }
-      },
-      "sunrise_mode": {
-        "name": "Modo ao nascer do sol"
-      },
-      "sunset_mode": {
-        "name": "Modo ao pôr do sol"
       }
     },
     "sensor": {
@@ -364,9 +357,7 @@
           "cheap": "Barato",
           "between": "Intermédio",
           "expensive": "Caro",
-          "paused": "Em pausa (coordenado)",
-          "sun_up": "Dia (sol nascido)",
-          "sun_down": "Noite (sol posto)"
+          "paused": "Em pausa (coordenado)"
         },
         "name": "Estado",
         "state_attributes": {
@@ -854,26 +845,11 @@
       },
       "copy_response_offset": {
         "name": "Extra response time"
-      },
-      "fixed_import_price": {
-        "name": "Preço de compra fixo"
-      },
-      "fixed_export_price": {
-        "name": "Preço de venda fixo"
-      },
-      "sunrise_offset": {
-        "name": "Desvio do nascer do sol"
-      },
-      "sunset_offset": {
-        "name": "Desvio do pôr do sol"
       }
     },
     "switch": {
       "fanmode": {
         "name": "Ventilador sempre ligado"
-      },
-      "net_metering": {
-        "name": "Compensação líquida (exportação = preço de compra)"
       },
       "smart_mode": {
         "name": "Ignorar escrita em flash"

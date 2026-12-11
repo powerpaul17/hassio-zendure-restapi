@@ -93,7 +93,6 @@ from .const import (
     CONF_SOURCE_ENTITY,
     RETIRED_BATTERY_ENTITIES,
     RETIRED_EXTERNAL_ENTITIES,
-    RETIRED_PRICE_ENTITIES,
     DEVICE_OPTION_KEYS,
     CONF_INVERT,
     CONF_METER_PLAN,
@@ -301,7 +300,6 @@ async def _async_setup_price(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, entry, ZendureSettings(hass, entry), runtime["settings"], battery_id
     )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = price
-    _remove_retired(hass, entry.entry_id, RETIRED_PRICE_ENTITIES)
     await hass.config_entries.async_forward_entry_setups(entry, PRICE_PLATFORMS)
 
     # The listener first: on a reload Home Assistant is already running, so

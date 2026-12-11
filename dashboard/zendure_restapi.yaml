@@ -13,9 +13,8 @@
 #                     and a chart of today and tomorrow
 #                     (apexcharts-card, HACS), the
 #                     cheap and expensive price and the mode
-#                     per band, the fixed tariff, the
-#                     tariff, losses and margin as sliders,
-#                     battery and grid (entity ids
+#                     per band, the tariff, losses and margin
+#                     as sliders, battery and grid (entity ids
 #                     price_control_*)
 #   History         - four charts (apexcharts-card, HACS): the
 #                     last 30 minutes live, 4 hours, 24
@@ -798,15 +797,6 @@ views:
       - type: select-options
       features_position: inline
     - type: tile
-      entity: switch.price_control_net_metering
-      name:
-        type: entity
-      icon: mdi:swap-horizontal
-      features_position: bottom
-      grid_options:
-        columns: 12
-        rows: 1
-    - type: tile
       entity: sensor.price_control_plan
       name:
         type: entity
@@ -1016,10 +1006,6 @@ views:
       hours_12: false
   - type: grid
     column_span: 2
-    visibility:
-    - condition: state
-      entity: select.price_control_decision
-      state_not: fixed_tariff
     cards:
     - type: heading
       heading: Pricing modes
@@ -1109,104 +1095,6 @@ views:
         rows: 2
   - type: grid
     column_span: 2
-    visibility:
-    - condition: state
-      entity: select.price_control_decision
-      state: fixed_tariff
-    cards:
-    - type: heading
-      heading: Fixed tariff
-      heading_style: title
-      icon: mdi:weather-sunny
-      badges:
-      - type: entity
-        entity: sensor.price_control_status
-        icon: mdi:weather-sunset-up
-        state_content: day_from
-      - type: entity
-        entity: sensor.price_control_status
-        icon: mdi:weather-sunset-down
-        state_content: day_until
-    - type: tile
-      entity: number.price_control_fixed_import_price
-      name:
-        type: entity
-      icon: mdi:transmission-tower-import
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-      grid_options:
-        columns: 12
-        rows: 2
-    - type: tile
-      entity: number.price_control_fixed_export_price
-      name:
-        type: entity
-      icon: mdi:transmission-tower-export
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-      grid_options:
-        columns: 12
-        rows: 2
-      visibility:
-      - condition: state
-        entity: switch.price_control_net_metering
-        state: 'off'
-    - type: heading
-      heading: Day and night
-      heading_style: subtitle
-      icon: mdi:theme-light-dark
-    - type: tile
-      entity: select.price_control_sunrise_mode
-      name:
-        type: entity
-      icon: mdi:weather-sunset-up
-      features_position: bottom
-      features:
-      - type: select-options
-      grid_options:
-        columns: 12
-        rows: 2
-    - type: tile
-      entity: select.price_control_sunset_mode
-      name:
-        type: entity
-      icon: mdi:weather-sunset-down
-      features_position: bottom
-      features:
-      - type: select-options
-      grid_options:
-        columns: 12
-        rows: 2
-    - type: tile
-      entity: number.price_control_sunrise_offset
-      name:
-        type: entity
-      icon: mdi:weather-sunset-up
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-      grid_options:
-        columns: 12
-        rows: 2
-    - type: tile
-      entity: number.price_control_sunset_offset
-      name:
-        type: entity
-      icon: mdi:weather-sunset-down
-      features_position: bottom
-      features:
-      - type: numeric-input
-        style: slider
-      grid_options:
-        columns: 12
-        rows: 2
-  - type: grid
-    column_span: 2
     cards:
     - type: heading
       heading: Tariff
@@ -1234,10 +1122,6 @@ views:
       features:
       - type: numeric-input
         style: slider
-      visibility:
-      - condition: state
-        entity: select.price_control_decision
-        state_not: fixed_tariff
     - type: tile
       entity: number.price_control_import_surcharge
       name:
@@ -1247,10 +1131,6 @@ views:
       features:
       - type: numeric-input
         style: slider
-      visibility:
-      - condition: state
-        entity: select.price_control_decision
-        state_not: fixed_tariff
     - type: tile
       entity: sensor.price_control_export_price
       name:
@@ -1267,13 +1147,6 @@ views:
       entity: number.price_control_export_factor
       name:
         type: entity
-      visibility:
-      - condition: state
-        entity: switch.price_control_net_metering
-        state: 'off'
-      - condition: state
-        entity: select.price_control_decision
-        state_not: fixed_tariff
       icon: mdi:multiplication
       features_position: bottom
       features:
@@ -1283,13 +1156,6 @@ views:
       entity: number.price_control_export_surcharge
       name:
         type: entity
-      visibility:
-      - condition: state
-        entity: switch.price_control_net_metering
-        state: 'off'
-      - condition: state
-        entity: select.price_control_decision
-        state_not: fixed_tariff
       icon: mdi:cash-minus
       features_position: bottom
       features:
@@ -1311,10 +1177,6 @@ views:
         rows: 1
       features:
       - type: trend-graph
-      visibility:
-      - condition: state
-        entity: select.price_control_decision
-        state_not: fixed_tariff
     - type: tile
       entity: number.price_control_charge_efficiency
       name:

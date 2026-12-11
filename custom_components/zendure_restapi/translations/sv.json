@@ -52,7 +52,7 @@
       },
       "price_control": {
         "title": "Prisstyrning",
-        "description": "Ställer in ett batteris driftläge efter elpriset: med ett billigt och ett dyrt pris eller med en dagsplan över priserna för i dag och i morgon (Nord Pool, EPEX Spot, Zonneplan, …). Den är av tills du slår på den. Du kan också välja ett batterikluster eller Virtual cluster: dagsplanen planerar då för dess batterier tillsammans och ställer in klustrets driftläge. Med en fast tariff följer den solen: ett läge på dagen, ett på natten.",
+        "description": "Ställer in ett batteris driftläge efter elpriset: med ett billigt och ett dyrt pris eller med en dagsplan över priserna för i dag och i morgon (Nord Pool, EPEX Spot, Zonneplan, …). Den är av tills du slår på den. Du kan också välja ett batterikluster eller Virtual cluster: dagsplanen planerar då för dess batterier tillsammans och ställer in klustrets driftläge.",
         "data": {
           "battery_entry": "Batteri eller kluster",
           "price_entity": "Prissensor (pris per kWh)",
@@ -159,7 +159,7 @@
         },
         "data_description": {
           "price_contains": "För dagsplanen. Nord Pool (HACS) med moms och utan extra kostnader: spotpris inkl. moms. Utan moms: spotpris. Med hela tariffen i extra kostnader: köppris. EPEX Spot: sensorn Market price: spotpris; sensorn Total price: köppris. Zonneplan: köppris.",
-          "price_entity": "Prisband: vilken sensor som helst med aktuellt pris. Dagsplan: en sensor med prislista — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e eller Frank Energie. Fast tariff: behövs inte."
+          "price_entity": "Prisband: vilken sensor som helst med aktuellt pris. Dagsplan: en sensor med prislista — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e eller Frank Energie."
         }
       },
       "device": {
@@ -225,8 +225,7 @@
       "price_decision": {
         "state": {
           "price_bands": "Prisband",
-          "day_plan": "Dagsplan",
-          "fixed_tariff": "Fast tariff"
+          "day_plan": "Dagsplan"
         },
         "name": "Beslut"
       },
@@ -252,12 +251,6 @@
           "direct": "Direkt",
           "price_control": "Price Control"
         }
-      },
-      "sunrise_mode": {
-        "name": "Läge vid soluppgång"
-      },
-      "sunset_mode": {
-        "name": "Läge vid solnedgång"
       }
     },
     "sensor": {
@@ -364,9 +357,7 @@
           "cheap": "Billigt",
           "between": "Däremellan",
           "expensive": "Dyrt",
-          "paused": "Pausad (koordinerad)",
-          "sun_up": "Dag (solen uppe)",
-          "sun_down": "Natt (solen nere)"
+          "paused": "Pausad (koordinerad)"
         },
         "name": "Status",
         "state_attributes": {
@@ -854,26 +845,11 @@
       },
       "copy_response_offset": {
         "name": "Extra response time"
-      },
-      "fixed_import_price": {
-        "name": "Fast köppris"
-      },
-      "fixed_export_price": {
-        "name": "Fast försäljningspris"
-      },
-      "sunrise_offset": {
-        "name": "Förskjutning soluppgång"
-      },
-      "sunset_offset": {
-        "name": "Förskjutning solnedgång"
       }
     },
     "switch": {
       "fanmode": {
         "name": "Fläkt alltid på"
-      },
-      "net_metering": {
-        "name": "Nettodebitering (export = inköpspris)"
       },
       "smart_mode": {
         "name": "Hoppa över flashskrivning"

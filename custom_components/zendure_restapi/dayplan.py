@@ -8,8 +8,9 @@ battery, and acts on the action for the current period.
 **Prices.** The sensor value is turned back into the bare spot price first,
 because the sensor may already include VAT or a whole tariff. From the spot
 price come the import price (what a kWh from the grid costs) and the export
-value (what a kWh sent to the grid brings in). With net metering a kWh sent
-to the grid is worth the import price.
+value (what a kWh sent to the grid brings in), each from its own formula.
+To value an exported kWh at the import price (net metering), set the export
+factor and surcharge to the import factor and surcharge.
 
 **Margin per kWh.** Everything is counted per kWh in the cells. Charging
 buys import / charge efficiency per kWh stored; discharging brings in value ×
@@ -77,7 +78,6 @@ class Tariff:
     import_surcharge: float = DEFAULTS[OPT_IMPORT_SURCHARGE]
     export_factor: float = DEFAULTS[OPT_EXPORT_FACTOR]
     export_surcharge: float = DEFAULTS[OPT_EXPORT_SURCHARGE]
-    net_metering: bool = False
     contains: str = CONTAINS_SPOT_VAT
 
     def spot(self, value: float) -> float:
@@ -94,8 +94,6 @@ class Tariff:
         return spot * self.import_factor + self.import_surcharge
 
     def export_value(self, spot: float) -> float:
-        if self.net_metering:
-            return self.import_price(spot)
         return spot * self.export_factor + self.export_surcharge
 
 

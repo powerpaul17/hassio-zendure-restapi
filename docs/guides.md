@@ -10,8 +10,8 @@ Start from the contract and the meter; the remaining settings can stay at their 
 
 | Your situation | Operation mode | Price Control | Where to read on |
 |---|---|---|---|
-| Solar panels, no price sensor, **net metering off** (export is paid less than import) | *Fixed tariff*: `smart_charge_only` by day, `smart_matching` by night (the preset) | on, *Decision* `Fixed tariff` | [Fixed tariff](../README2.md#fixed-tariff) |
-| Solar panels, fixed price, **net metering on** | `standby`: a kWh sent to the grid is credited at the import price, so storing solar yields nothing | off, or *Fixed tariff* with its preset `standby` | [Why not store surplus solar between price blocks](../README2.md#why-not-store-surplus-solar-between-price-blocks) |
+| Solar panels, no price sensor, **export paid less than import** | `smart_charge_only` by day, `smart_matching` by night (an automation on the sun) | off | [Operation modes](../README2.md#how-the-controller-works) |
+| Solar panels, fixed price, **net metering** (export = import price) | `standby`: a kWh sent to the grid is credited at the import price, so storing solar yields nothing | off | [Why not store surplus solar between price blocks](../README2.md#why-not-store-surplus-solar-between-price-blocks) |
 | Dynamic contract with a price sensor that has a price list (EPEX Spot, Nord Pool, Zonneplan) | set by the day plan | on, *Decision* `Day plan` | [Price control](../README2.md#price-control), [Setting up spot prices](../README2.md#setting-up-spot-prices-for-the-day-plan) |
 | A price sensor without a price list | set by the price bands | on, *Decision* `Price bands` | [Price control](../README2.md#price-control) |
 | Only zero on the meter, nothing else | `smart_matching` | off | [How the controller works](../README2.md#how-the-controller-works) |
@@ -44,4 +44,4 @@ A home battery of a few kWh and a few kW cannot carry every load of the house, a
 - **`smart_matching`** covers a load that lasts longer than *Start after*, up to *Max discharge power* and as long as there is energy. A car charging at 11 kW takes the battery's whole power and empties it.
 - **`smart_discharge_only`** with a lower *Max discharge power* caps what the battery gives to such a load.
 - **`standby`** while the car charges keeps the energy for later. A simple automation on the charger's state switches the Operation mode and back.
-- **Under the day plan** the battery serves large loads only in the quarters the plan has chosen, with `standby` between the blocks (the preset under net metering); with `smart_matching` between the blocks it also covers them, and can spend what the plan set aside. The plan does not see such a load coming.
+- **Under the day plan** the battery serves large loads only in the quarters the plan has chosen, with `standby` between the blocks (set it for net metering); with `smart_matching` between the blocks it also covers them, and can spend what the plan set aside. The plan does not see such a load coming.

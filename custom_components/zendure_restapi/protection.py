@@ -1,14 +1,13 @@
 """SOC protection and the battery's own bounds (split out of controller.py in v1.8.8).
 
 Below its lower SOC limit a battery charges back, at once or waiting for a
-cheap price or the sun; full and empty, as the device reports them, block a
+cheap price; full and empty, as the device reports them, block a
 direction. These are methods of ZendureController plus the module-level reads
 of the device's SOC fields; nothing here holds state of its own.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import logging
@@ -179,9 +178,7 @@ class ProtectionMixin:
         surplus as usual and the device keeps it from discharging. Direct,
         with the reason in the status, when there is no Price Control or no
         price list, when the window is over, or when the battery sits
-        SOC_PROTECT_HARD_POINTS or more under its floor. Under the fixed tariff
-        (v1.8.2) every quarter costs the same, so it waits for the sun instead:
-        solar surplus by day, the grid at the end of the day or after the window.
+        SOC_PROTECT_HARD_POINTS or more under its floor.
         """
         self._protect_why = None
         if self._soc_protection() != SOC_PROTECT_PRICE:
@@ -196,19 +193,6 @@ class ProtectionMixin:
         if now >= deadline:
             self._protect_why = f"direct: waited {SOC_PROTECT_WINDOW_H} h"
             return None
-        windows = self._solar_windows()
-        if windows is not None:
-            # Fixed tariff (v1.8.2): every quarter costs the same; wait for the sun.
-            wait = solar_wait(self._protect_since.timestamp(), now.timestamp(), windows,
-                              SOC_PROTECT_WINDOW_H * 3600)
-            if wait.charge_at is None:
-                self._protect_why = wait.why
-                return None
-            at = wait.charge_label or dt_util.as_local(dt_util.utc_from_timestamp(wait.charge_at)).strftime("%H:%M")
-            head = f"SOC {soc:g}% under the floor {floor:g}%"
-            if wait.daylight_at:
-                return f"{head}: waits for daylight at {wait.daylight_at}, from the grid at {at} at the latest"
-            return f"{head}: charges from solar, from the grid at {at} at the latest"
         periods = [p for p in self._import_periods() if p[0] < deadline and p[1] > now]
         if not periods:
             self._protect_why = "direct: no prices from Price Control"
@@ -224,15 +208,6 @@ class ProtectionMixin:
         if current is not None:
             text += f" (now {current[2]:g})"
         return text
-
-    def _solar_windows(self) -> tuple | None:
-        """The day windows of this battery's Price Control under the fixed tariff (v1.8.2)."""
-        entry = getattr(self.port, "config_entry", None)
-        if entry is None:
-            return None
-        from .pricecontrol import solar_windows_for
-
-        return solar_windows_for(self.port.hass, entry.entry_id)
 
     def _import_periods(self) -> list[tuple[datetime, datetime, float]]:
         """(start, end, import price) ahead, from the Price Control entry of this battery."""
@@ -444,47 +419,3 @@ class ProtectionMixin:
             if 0 < held <= DEVICE_SELF_CHARGE_W and not ours:
                 items = [("outputLimit", 0)]
         return items
-
-
-@dataclass(frozen=True)
-class SolarWait:
-    """What SOC protection does under the fixed tariff (v1.8.2).
-
-    `charge_at` None: charge from the grid now, `why` says why. Otherwise it
-    waits until `charge_at` (epoch seconds): for daylight first when
-    `daylight_at` is set, then for solar surplus; `charge_label` is the end of
-    the day as HH:MM when that is the moment, None when the wait runs out first.
-    """
-
-    charge_at: float | None
-    why: str | None = None
-    daylight_at: str | None = None
-    charge_label: str | None = None
-
-
-def solar_wait(since: float, now: float, windows: tuple | list, window_s: float) -> SolarWait:
-    """Under the fixed tariff every quarter costs the same: wait for the sun.
-
-    From the moment the battery fell under its floor (`since`) it charges from
-    solar surplus during the window of the day, and from the grid at the end
-    of that window, or once `window_s` has passed if that comes first. Under
-    the floor at night, it first waits for the window to open, if that is
-    within `window_s`. Windows are (start, end, start HH:MM, end HH:MM).
-    """
-    later = [w for w in windows if w[1] > since]
-    if not later:
-        return SolarWait(None, "direct: no daylight")
-    start, end, start_label, end_label = later[0]
-    deadline = since + window_s
-    hours = int(window_s // 3600)
-    if start > deadline:
-        return SolarWait(None, f"direct: no daylight within {hours} h")
-    charge_at = min(end, deadline)
-    if now >= charge_at:
-        return SolarWait(None, "direct: no solar surplus by the end of the day" if end <= deadline
-                         else f"direct: waited {hours} h")
-    return SolarWait(
-        charge_at,
-        daylight_at=start_label if now < start else None,
-        charge_label=end_label if end <= deadline else None,
-    )

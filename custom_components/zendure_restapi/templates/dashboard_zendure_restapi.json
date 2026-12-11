@@ -1202,16 +1202,6 @@
             },
             {
               "type": "tile",
-              "entity": "switch.price_control_net_metering",
-              "icon": "mdi:swap-horizontal",
-              "features_position": "bottom",
-              "grid_options": {
-                "columns": 12,
-                "rows": 1
-              }
-            },
-            {
-              "type": "tile",
               "entity": "sensor.price_control_plan",
               "icon": "mdi:calendar-clock",
               "visibility": [
@@ -1470,13 +1460,6 @@
         {
           "type": "grid",
           "column_span": 2,
-          "visibility": [
-            {
-              "condition": "state",
-              "entity": "select.price_control_decision",
-              "state_not": "fixed_tariff"
-            }
-          ],
           "cards": [
             {
               "type": "heading",
@@ -1607,146 +1590,6 @@
         {
           "type": "grid",
           "column_span": 2,
-          "visibility": [
-            {
-              "condition": "state",
-              "entity": "select.price_control_decision",
-              "state": "fixed_tariff"
-            }
-          ],
-          "cards": [
-            {
-              "type": "heading",
-              "heading": "Fixed tariff",
-              "heading_style": "title",
-              "icon": "mdi:weather-sunny",
-              "badges": [
-                {
-                  "type": "entity",
-                  "entity": "sensor.price_control_status",
-                  "icon": "mdi:weather-sunset-up",
-                  "state_content": "day_from"
-                },
-                {
-                  "type": "entity",
-                  "entity": "sensor.price_control_status",
-                  "icon": "mdi:weather-sunset-down",
-                  "state_content": "day_until"
-                }
-              ]
-            },
-            {
-              "type": "tile",
-              "entity": "number.price_control_fixed_import_price",
-              "icon": "mdi:transmission-tower-import",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "numeric-input",
-                  "style": "slider"
-                }
-              ],
-              "grid_options": {
-                "columns": 12,
-                "rows": 2
-              }
-            },
-            {
-              "type": "tile",
-              "entity": "number.price_control_fixed_export_price",
-              "icon": "mdi:transmission-tower-export",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "numeric-input",
-                  "style": "slider"
-                }
-              ],
-              "grid_options": {
-                "columns": 12,
-                "rows": 2
-              },
-              "visibility": [
-                {
-                  "condition": "state",
-                  "entity": "switch.price_control_net_metering",
-                  "state": "off"
-                }
-              ]
-            },
-            {
-              "type": "heading",
-              "heading": "Day and night",
-              "heading_style": "subtitle",
-              "icon": "mdi:theme-light-dark"
-            },
-            {
-              "type": "tile",
-              "entity": "select.price_control_sunrise_mode",
-              "icon": "mdi:weather-sunset-up",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "select-options"
-                }
-              ],
-              "grid_options": {
-                "columns": 12,
-                "rows": 2
-              }
-            },
-            {
-              "type": "tile",
-              "entity": "select.price_control_sunset_mode",
-              "icon": "mdi:weather-sunset-down",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "select-options"
-                }
-              ],
-              "grid_options": {
-                "columns": 12,
-                "rows": 2
-              }
-            },
-            {
-              "type": "tile",
-              "entity": "number.price_control_sunrise_offset",
-              "icon": "mdi:weather-sunset-up",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "numeric-input",
-                  "style": "slider"
-                }
-              ],
-              "grid_options": {
-                "columns": 12,
-                "rows": 2
-              }
-            },
-            {
-              "type": "tile",
-              "entity": "number.price_control_sunset_offset",
-              "icon": "mdi:weather-sunset-down",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "numeric-input",
-                  "style": "slider"
-                }
-              ],
-              "grid_options": {
-                "columns": 12,
-                "rows": 2
-              }
-            }
-          ]
-        },
-        {
-          "type": "grid",
-          "column_span": 2,
           "cards": [
             {
               "type": "heading",
@@ -1781,13 +1624,6 @@
                   "type": "numeric-input",
                   "style": "slider"
                 }
-              ],
-              "visibility": [
-                {
-                  "condition": "state",
-                  "entity": "select.price_control_decision",
-                  "state_not": "fixed_tariff"
-                }
               ]
             },
             {
@@ -1799,13 +1635,6 @@
                 {
                   "type": "numeric-input",
                   "style": "slider"
-                }
-              ],
-              "visibility": [
-                {
-                  "condition": "state",
-                  "entity": "select.price_control_decision",
-                  "state_not": "fixed_tariff"
                 }
               ]
             },
@@ -1828,18 +1657,6 @@
             {
               "type": "tile",
               "entity": "number.price_control_export_factor",
-              "visibility": [
-                {
-                  "condition": "state",
-                  "entity": "switch.price_control_net_metering",
-                  "state": "off"
-                },
-                {
-                  "condition": "state",
-                  "entity": "select.price_control_decision",
-                  "state_not": "fixed_tariff"
-                }
-              ],
               "icon": "mdi:multiplication",
               "features_position": "bottom",
               "features": [
@@ -1852,18 +1669,6 @@
             {
               "type": "tile",
               "entity": "number.price_control_export_surcharge",
-              "visibility": [
-                {
-                  "condition": "state",
-                  "entity": "switch.price_control_net_metering",
-                  "state": "off"
-                },
-                {
-                  "condition": "state",
-                  "entity": "select.price_control_decision",
-                  "state_not": "fixed_tariff"
-                }
-              ],
               "icon": "mdi:cash-minus",
               "features_position": "bottom",
               "features": [
@@ -1895,13 +1700,6 @@
               "features": [
                 {
                   "type": "trend-graph"
-                }
-              ],
-              "visibility": [
-                {
-                  "condition": "state",
-                  "entity": "select.price_control_decision",
-                  "state_not": "fixed_tariff"
                 }
               ]
             },
@@ -2948,7 +2746,7 @@
             },
             {
               "type": "markdown",
-              "content": "{% set b = 'sensor.zendure_solarflow_3000_mix_ac_' %}{% set ref = {'SolarFlow 3000 Mix AC+': {'charge': '95.2 %', 'discharge': '95.0 %', 'rt_ac': '86.2 %', 'rt_dc': '95.9 %', 'capacity': '7.92 kWh (100 to 5 %)', 'standby': '5 W', 'response': '8 s to start, 3 s to stop'}} %}{% set r = ref.get(device_attr(b ~ 'measured_charge_efficiency', 'model'), {}) %}{% macro own(key, unit) %}{% set v = states(b ~ key) %}{{ v ~ ' ' ~ unit if v not in ['unknown', 'unavailable'] else '\u2013' }}{% endmacro %}\n| | Reference | This battery |\n|---|---|---|\n| Charge efficiency | {{ r.get('charge', '\u2013') }} | {{ own('measured_charge_efficiency', '%') }} |\n| Discharge efficiency | {{ r.get('discharge', '\u2013') }} | {{ own('measured_discharge_efficiency', '%') }} |\n| Round trip AC | {{ r.get('rt_ac', '\u2013') }} | {{ own('round_trip_efficiency_ac', '%') }} |\n| Round trip DC | {{ r.get('rt_dc', '\u2013') }} | {{ own('round_trip_efficiency_dc', '%') }} |\n| Usable capacity | {{ r.get('capacity', '\u2013') }} | {{ own('usable_capacity', 'kWh') }} |\n| Standby draw (backup closed) | {{ r.get('standby', '\u2013') }} | {{ own('standby_draw', 'W') }} |\n| Response time | {{ r.get('response', '\u2013') }} | {{ own('response_time', 's') }} |\n\nReference: measured on the model named, see the measurements in the documentation; \u2013 where there is no measurement.",
+              "content": "{% set b = 'sensor.zendure_solarflow_3000_mix_ac_' %}{% set ref = {'SolarFlow 3000 Mix AC+': {'charge': '95.2 %', 'discharge': '95.0 %', 'rt_ac': '86.2 %', 'rt_dc': '95.9 %', 'capacity': '7.92 kWh (100 to 5 %)', 'standby': '5 W', 'response': '8 s to start, 3 s to stop'}} %}{% set r = ref.get(device_attr(b ~ 'measured_charge_efficiency', 'model'), {}) %}{% macro own(key, unit) %}{% set v = states(b ~ key) %}{{ v ~ ' ' ~ unit if v not in ['unknown', 'unavailable'] else '–' }}{% endmacro %}\n| | Reference | This battery |\n|---|---|---|\n| Charge efficiency | {{ r.get('charge', '–') }} | {{ own('measured_charge_efficiency', '%') }} |\n| Discharge efficiency | {{ r.get('discharge', '–') }} | {{ own('measured_discharge_efficiency', '%') }} |\n| Round trip AC | {{ r.get('rt_ac', '–') }} | {{ own('round_trip_efficiency_ac', '%') }} |\n| Round trip DC | {{ r.get('rt_dc', '–') }} | {{ own('round_trip_efficiency_dc', '%') }} |\n| Usable capacity | {{ r.get('capacity', '–') }} | {{ own('usable_capacity', 'kWh') }} |\n| Standby draw (backup closed) | {{ r.get('standby', '–') }} | {{ own('standby_draw', 'W') }} |\n| Response time | {{ r.get('response', '–') }} | {{ own('response_time', 's') }} |\n\nReference: measured on the model named, see the measurements in the documentation; – where there is no measurement.",
               "grid_options": {
                 "columns": "full"
               },
@@ -2958,7 +2756,7 @@
             },
             {
               "type": "markdown",
-              "content": "{% set b = 'sensor.zendure_solarflow_3000_mix_ac_' %}{% set c = state_attr(b ~ 'measured_charge_efficiency', 'curve') or [] %}{% set d = state_attr(b ~ 'measured_discharge_efficiency', 'curve') or [] %}{% if c or d %}| Power | Charging | Discharging |\n|---|---|---|\n{% set bands = ((c | map(attribute='band_w') | list) + (d | map(attribute='band_w') | list)) | unique | sort %}{% for w in bands %}{% set x = c | selectattr('band_w', 'eq', w) | list %}{% set y = d | selectattr('band_w', 'eq', w) | list %}| from {{ w }} W | {{ (x[0].efficiency ~ ' %') if x else '\u2013' }} | {{ (y[0].efficiency ~ ' %') if y else '\u2013' }} |\n{% endfor %}\nSpot efficiency per band of AC power, from stable stretches of your own use; the corrected stages are in the attribute `stages`.{% else %}The efficiency per power appears once the battery has run at least 0.2 kWh steadily in a band of power.{% endif %}",
+              "content": "{% set b = 'sensor.zendure_solarflow_3000_mix_ac_' %}{% set c = state_attr(b ~ 'measured_charge_efficiency', 'curve') or [] %}{% set d = state_attr(b ~ 'measured_discharge_efficiency', 'curve') or [] %}{% if c or d %}| Power | Charging | Discharging |\n|---|---|---|\n{% set bands = ((c | map(attribute='band_w') | list) + (d | map(attribute='band_w') | list)) | unique | sort %}{% for w in bands %}{% set x = c | selectattr('band_w', 'eq', w) | list %}{% set y = d | selectattr('band_w', 'eq', w) | list %}| from {{ w }} W | {{ (x[0].efficiency ~ ' %') if x else '–' }} | {{ (y[0].efficiency ~ ' %') if y else '–' }} |\n{% endfor %}\nSpot efficiency per band of AC power, from stable stretches of your own use; the corrected stages are in the attribute `stages`.{% else %}The efficiency per power appears once the battery has run at least 0.2 kWh steadily in a band of power.{% endif %}",
               "grid_options": {
                 "columns": "full"
               },

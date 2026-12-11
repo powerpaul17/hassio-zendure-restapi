@@ -320,24 +320,10 @@ OPT_PRICE_EXPENSIVE = "price_expensive"
 OPT_PRICE_CHEAP_MODE = "price_cheap_mode"
 OPT_PRICE_EXPENSIVE_MODE = "price_expensive_mode"
 OPT_PRICE_BETWEEN_MODE = "price_between_mode"
-# Fixed tariff (v1.8.2): no price sensor needed. A fixed import price and
-# export price, and an Operation mode for the day and one for the night. The
-# day runs from sunrise plus its offset to sunset plus its offset, from the
-# sun of Home Assistant's own location; solar panels deliver little in the
-# first hour after sunrise, the house wants cover before it is dark.
-OPT_FIXED_IMPORT_PRICE = "fixed_import_price"
-OPT_FIXED_EXPORT_PRICE = "fixed_export_price"
-OPT_SUNRISE_MODE = "sunrise_mode"
-OPT_SUNSET_MODE = "sunset_mode"
-OPT_SUNRISE_OFFSET = "sunrise_offset"   # minutes after sunrise, negative before
-OPT_SUNSET_OFFSET = "sunset_offset"     # minutes after sunset, negative before
-SUN_MODE_OPTIONS = (MODE_SMART_CHARGE, MODE_SMART_MATCHING, MODE_SMART_DISCHARGE, MODE_STANDBY)
 PRICE_MODE_OPTIONS = {
     OPT_PRICE_CHEAP_MODE: (MODE_QUICK_CHARGE, MODE_SMART_CHARGE),
     OPT_PRICE_EXPENSIVE_MODE: (MODE_SMART_DISCHARGE, MODE_QUICK_DISCHARGE),
     OPT_PRICE_BETWEEN_MODE: (MODE_SMART_MATCHING, MODE_STANDBY),
-    OPT_SUNRISE_MODE: SUN_MODE_OPTIONS,
-    OPT_SUNSET_MODE: SUN_MODE_OPTIONS,
 }
 PRICE_STATUS_OFF = "off"
 PRICE_STATUS_NO_PRICE = "no_price"
@@ -345,13 +331,9 @@ PRICE_STATUS_CHEAP = "cheap"
 PRICE_STATUS_BETWEEN = "between"
 PRICE_STATUS_EXPENSIVE = "expensive"
 PRICE_STATUS_NO_PLAN = "no_plan"
-# Fixed tariff (v1.8.2): between sunrise and sunset, each with its offset, or not.
-PRICE_STATUS_SUN_UP = "sun_up"
-PRICE_STATUS_SUN_DOWN = "sun_down"
 PRICE_STATUSES = (
     PRICE_STATUS_OFF, PRICE_STATUS_NO_PRICE, PRICE_STATUS_NO_PLAN, PRICE_STATUS_CHEAP,
     PRICE_STATUS_BETWEEN, PRICE_STATUS_EXPENSIVE,
-    PRICE_STATUS_SUN_UP, PRICE_STATUS_SUN_DOWN,
 )
 SIGNAL_PRICE_CHANGED = f"{DOMAIN}_price_changed_{{}}"
 
@@ -373,30 +355,20 @@ RETIRED_BATTERY_ENTITIES: tuple[tuple[str, str], ...] = (
 # the timestamp of each power reading already holds (v1.6.7). Still in the
 # diagnostics download as telegram_age_s.
 RETIRED_EXTERNAL_ENTITIES: tuple[tuple[str, str], ...] = (("sensor", "telegram_age"),)
-RETIRED_PRICE_ENTITIES: tuple[tuple[str, str], ...] = (
-    ("select", "net_metering_mode"),    # v1.6.0; replaced by In-between mode in v1.6.1
-)
 
 # ── Price control: the day plan (v1.6.0) ─────────────────────────────────
 # A second way to decide, next to a cheap and an expensive price: a plan over
 # the prices of today and tomorrow (Nord Pool, EPEX Spot and others), with
 # separate import and export formulas, conversion losses and a margin per kWh.
-# See dayplan.py. The first was called "fixed_prices" until v1.8.1 and is
-# "price_bands" (Price bands) since v1.8.2; "fixed_tariff" (v1.8.2) is a
-# fixed-price contract, steered by the sun.
+# See dayplan.py.
 OPT_PRICE_DECISION = "price_decision"
 DECISION_BANDS = "price_bands"
 DECISION_PLAN = "day_plan"
-DECISION_TARIFF = "fixed_tariff"
-DECISION_BANDS_OLD = "fixed_prices"
-PRICE_DECISIONS = (DECISION_BANDS, DECISION_PLAN, DECISION_TARIFF)
+PRICE_DECISIONS = (DECISION_BANDS, DECISION_PLAN)
 
 
 def decision_choice(value: object) -> str:
-    """The Decision of a stored value: "fixed_prices" of v1.8.1 and earlier is
-    Price bands; anything unknown is the default."""
-    if value == DECISION_BANDS_OLD:
-        return DECISION_BANDS
+    """The Decision of a stored value; anything unknown is the default."""
     return value if value in PRICE_DECISIONS else DECISION_BANDS
 # What the price sensor holds; the formulas need the bare spot price.
 OPT_PRICE_CONTAINS = "price_contains"
@@ -405,7 +377,6 @@ OPT_PRICE_CONTAINS = "price_contains"
 # keeps spot_vat for an entry that never stored a choice.
 NEW_PRICE_CONTAINS = "spot"
 PRICE_CONTAINS_OPTIONS = ("spot_vat", "spot", "import_price")
-OPT_NET_METERING = "net_metering"
 OPT_IMPORT_FACTOR = "import_factor"
 OPT_IMPORT_SURCHARGE = "import_surcharge"
 OPT_EXPORT_FACTOR = "export_factor"
@@ -419,32 +390,23 @@ OPT_DISCHARGE_EFFICIENCY = "discharge_efficiency"
 PLAN_NONE = "none"
 PLAN_ACTIONS = ("charge", "discharge", "idle", PLAN_NONE)
 
-# The three modes per band, filled in once whenever Decision or Net metering
-# is switched (v1.6.1); they can be changed freely until the next switch.
-# Fixed prices cover the house and hold the grid at zero in between; the day
-# plan trades at full power. With the day plan and net metering the battery
-# rests in between: the plan already moves the energy where the spread is,
-# and holding the grid at zero would spend what it set aside. Replayed on 30
-# consecutive days, EUR per day, net metering / 2027 rules:
+# The three modes per band, filled in once whenever Decision is switched
+# (v1.6.1); they can be changed freely until the next switch. Fixed prices
+# cover the house and hold the grid at zero in between; the day plan trades
+# at full power. Replayed on 30 consecutive days, EUR per day (with net
+# metering / under the 2027 rules, the latter the only choice now that the
+# export price is set with its own fields):
 #   fixed, in between smart_matching   0.22 / 0.45
 #   fixed, in between standby          0.04 / 0.05
 #   plan,  in between smart_matching   1.67 / 1.02
 #   plan,  in between standby          1.73 / 0.67
-# Fixed tariff: under net metering a kWh sent to the grid earns the import
-# price, so storing solar earns nothing and the battery rests; without it the
-# day soaks up the surplus and the night covers the house with it.
-def price_presets(decision: str, net_metering: bool) -> dict[str, str]:
-    """The modes a decision starts with: per band, or by day and night."""
-    if decision == DECISION_TARIFF:
-        return {
-            OPT_SUNRISE_MODE: MODE_STANDBY if net_metering else MODE_SMART_CHARGE,
-            OPT_SUNSET_MODE: MODE_STANDBY if net_metering else MODE_SMART_MATCHING,
-        }
+def price_presets(decision: str) -> dict[str, str]:
+    """The modes a decision starts with: per band."""
     plan = decision == DECISION_PLAN
     return {
         OPT_PRICE_CHEAP_MODE: MODE_QUICK_CHARGE,
         OPT_PRICE_EXPENSIVE_MODE: MODE_QUICK_DISCHARGE if plan else MODE_SMART_DISCHARGE,
-        OPT_PRICE_BETWEEN_MODE: MODE_STANDBY if plan and net_metering else MODE_SMART_MATCHING,
+        OPT_PRICE_BETWEEN_MODE: MODE_SMART_MATCHING,
     }
 
 DEFAULTS = {
@@ -519,7 +481,6 @@ DEFAULTS = {
     # bonuses are left out of the plan.
     OPT_PRICE_DECISION: DECISION_BANDS,
     OPT_PRICE_CONTAINS: "spot_vat",     # the Nord Pool sensor's own default
-    OPT_NET_METERING: False,
     OPT_IMPORT_FACTOR: 1.21,
     OPT_IMPORT_SURCHARGE: 0.1308481,    # per kWh: 0.02 supplier + 0.1108481 energy tax 2026
     OPT_EXPORT_FACTOR: 1.00,
@@ -529,14 +490,6 @@ DEFAULTS = {
     OPT_HOUSE_LOAD: 400,                # W the battery covers while discharging
     OPT_CHARGE_EFFICIENCY: 95,          # %, grid to cells
     OPT_DISCHARGE_EFFICIENCY: 95,       # %, cells to house
-    # Fixed tariff (v1.8.2): a Dutch fixed contract after net metering, with
-    # feed-in costs that leave a cent or so per kWh exported.
-    OPT_FIXED_IMPORT_PRICE: 0.25,       # per kWh
-    OPT_FIXED_EXPORT_PRICE: 0.01,       # per kWh: feed-in compensation minus feed-in costs
-    OPT_SUNRISE_MODE: MODE_SMART_CHARGE,
-    OPT_SUNSET_MODE: MODE_SMART_MATCHING,
-    OPT_SUNRISE_OFFSET: 60,             # min
-    OPT_SUNSET_OFFSET: -30,             # min
     # Standby notification ignored on this battery (v1.8.10, OPT_STALE_IGNORED)
     "stale_limit_ignored": False,
 }
@@ -758,28 +711,6 @@ CONTROL_REST_MIN_SECONDS = 10   # floor under the poll-derived hysteresis
 TRACE_MAX_ROWS = 5000
 TRACE_ROWS_JITTER = 400     # plus or minus, drawn per file
 
-
-
-# Charging at low power (v1.8.2, for the advice of the fixed tariff): the cells
-# get about CHARGE_FACTOR x AC - CHARGE_FIXED_W, and later about
-# DISCHARGE_SHARE of that comes back to the house; the measured figures of a
-# SolarFlow 3000 Mix AC+ (docs/low_demand.md). Storing beats exporting where
-# that share times the import price is above the export price.
-CHARGE_FIXED_W = 44.0
-CHARGE_FACTOR = 0.967
-DISCHARGE_SHARE = 0.8
-
-
-def stop_charge_advice(import_price: float, export_price: float) -> int | None:
-    """The lowest charging power, in W, at which storing beats exporting,
-    rounded up to 10 W and at least 50 W; None when storing never pays."""
-    if import_price <= 0:
-        return None
-    room = CHARGE_FACTOR - max(0.0, export_price) / import_price / DISCHARGE_SHARE
-    if room <= 0.05:
-        return None
-    watts = CHARGE_FIXED_W / room
-    return max(50, int(-(-watts // 10) * 10))
 
 # Raise after (v1.8.3): a rise of the demand counts once it is more than
 # RAISE_MARGIN_W or RAISE_MARGIN_SHARE of the running limit above it, the larger;

@@ -54,7 +54,7 @@ Everything else is in **[README2.md – Technical reference](./README2.md)**:
 - [Supported products](./README2.md#supported-products) and [Tested setups](./README2.md#tested-setups) — confidence per model and its basis
 - [External meters](./README2.md#an-external-p1-meter) — HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM, Zendure 3CT
 - [Operation modes](./README2.md#how-the-controller-works) — the seven modes and when to use each
-- [Price control](./README2.md#price-control) — price bands, the day plan, and the fixed tariff
+- [Price control](./README2.md#price-control) — price bands and the day plan
 - [How the controller works](./README2.md#how-the-controller-works) — the two loops, the bookkeeping, the safeguards
 - [Supported entities](./README2.md#supported-entities) and [The Energy dashboard](./README2.md#the-energy-dashboard)
 - [Measured diagnostics](./README2.md#measured-diagnostics) — efficiency, capacity, idle draw, meter delay

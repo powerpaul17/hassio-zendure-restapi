@@ -29,12 +29,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from homeassistant.const import PERCENTAGE, UnitOfPower, UnitOfTime
+from homeassistant.const import PERCENTAGE, UnitOfPower
 
 from .const import (
     DECISION_BANDS,
     DECISION_PLAN,
-    DECISION_TARIFF,
     PRICE_STATUS_NO_PLAN,
     PRICE_STATUS_NO_PRICE,
     PRICE_STATUS_OFF,
@@ -45,13 +44,10 @@ from .const import (
     OPT_DISCHARGE_EFFICIENCY,
     OPT_EXPORT_FACTOR,
     OPT_EXPORT_SURCHARGE,
-    OPT_FIXED_EXPORT_PRICE,
-    OPT_FIXED_IMPORT_PRICE,
     OPT_HOUSE_LOAD,
     OPT_IMPORT_FACTOR,
     OPT_IMPORT_SURCHARGE,
     OPT_MIN_MARGIN,
-    OPT_NET_METERING,
     OPT_PRICE_BETWEEN_MODE,
     OPT_PRICE_CHEAP,
     OPT_PRICE_CHEAP_MODE,
@@ -59,10 +55,6 @@ from .const import (
     OPT_PRICE_DECISION,
     OPT_PRICE_EXPENSIVE,
     OPT_PRICE_EXPENSIVE_MODE,
-    OPT_SUNRISE_MODE,
-    OPT_SUNRISE_OFFSET,
-    OPT_SUNSET_MODE,
-    OPT_SUNSET_OFFSET,
     OPT_WEAR_COST,
     PLAN_ACTIONS,
     PLAN_NONE,
@@ -81,13 +73,6 @@ _LOGGER = logging.getLogger(__name__)
 PRICE_SWITCHES: tuple[tuple[SwitchEntityDescription, str], ...] = (
     # No name: the main entity of the device takes the device name.
     (SwitchEntityDescription(key="price_control", name=None, icon="mdi:cash-clock"), OPT_PRICE_CONTROL),
-    # Net metering: a kWh sent to the grid is worth the import price. Dutch
-    # rule (salderen) until the end of 2026; elsewhere in Europe exports earn
-    # their own price (net billing), so off there and in the Netherlands from
-    # 2027. The entity id stays switch.<device>_net_metering (OBJECT_ID_NAMES).
-    (SwitchEntityDescription(
-        key="net_metering", name="Net metering (export = import price)", icon="mdi:swap-horizontal",
-    ), OPT_NET_METERING),
 )
 
 PRICE_SENSORS: tuple[SensorEntityDescription, ...] = (
@@ -183,32 +168,10 @@ PRICE_NUMBERS: tuple[tuple[NumberEntityDescription, str], ...] = (
         native_max_value=100, native_step=0.1, mode=NumberMode.BOX,
         native_unit_of_measurement=PERCENTAGE, icon="mdi:battery-arrow-down-outline",
     ), OPT_DISCHARGE_EFFICIENCY),
-    # Fixed tariff (v1.8.2): the two prices of the contract and the offsets
-    # of the day from sunrise and sunset.
-    (NumberEntityDescription(
-        key="fixed_import_price", name="Fixed import price", native_min_value=0, native_max_value=1,
-        native_step=0.0000001, mode=NumberMode.BOX, icon="mdi:transmission-tower-import",
-    ), OPT_FIXED_IMPORT_PRICE),
-    (NumberEntityDescription(
-        key="fixed_export_price", name="Fixed export price", native_min_value=-0.5, native_max_value=0.5,
-        native_step=0.0000001, mode=NumberMode.BOX, icon="mdi:transmission-tower-export",
-    ), OPT_FIXED_EXPORT_PRICE),
-    (NumberEntityDescription(
-        key="sunrise_offset", name="Sunrise offset", native_min_value=-180, native_max_value=240,
-        native_step=5, mode=NumberMode.BOX, native_unit_of_measurement=UnitOfTime.MINUTES,
-        icon="mdi:weather-sunset-up",
-    ), OPT_SUNRISE_OFFSET),
-    (NumberEntityDescription(
-        key="sunset_offset", name="Sunset offset", native_min_value=-240, native_max_value=180,
-        native_step=5, mode=NumberMode.BOX, native_unit_of_measurement=UnitOfTime.MINUTES,
-        icon="mdi:weather-sunset-down",
-    ), OPT_SUNSET_OFFSET),
 )
 # Plain factors carry no unit; the others without a unit of their own are an
 # amount per kWh in the currency Home Assistant is set to.
 UNITLESS = {"import_factor", "export_factor"}
-# Entity ids without the remark in the name.
-OBJECT_ID_NAMES = {"net_metering": "Net metering"}
 
 # The options are Operation mode names and stay untranslated, like the
 # Operation mode itself.
@@ -230,15 +193,6 @@ PRICE_SELECTS: tuple[tuple[SelectEntityDescription, str], ...] = (
         key="in_between_mode", name="In-between mode",
         options=list(PRICE_MODE_OPTIONS[OPT_PRICE_BETWEEN_MODE]), icon="mdi:scale-balance",
     ), OPT_PRICE_BETWEEN_MODE),
-    # Fixed tariff (v1.8.2): the mode of the day and of the night.
-    (SelectEntityDescription(
-        key="sunrise_mode", name="Sunrise mode",
-        options=list(PRICE_MODE_OPTIONS[OPT_SUNRISE_MODE]), icon="mdi:weather-sunset-up",
-    ), OPT_SUNRISE_MODE),
-    (SelectEntityDescription(
-        key="sunset_mode", name="Sunset mode",
-        options=list(PRICE_MODE_OPTIONS[OPT_SUNSET_MODE]), icon="mdi:weather-sunset-down",
-    ), OPT_SUNSET_MODE),
 )
 
 
@@ -285,7 +239,7 @@ class PriceEntity(TranslatedName):
         self.entity_description = description
         self._price = price
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
-        self._set_name(description, english=OBJECT_ID_NAMES.get(description.key))
+        self._set_name(description)
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"price_{entry.entry_id}")},
             name=entry.data.get(CONF_DEVICE_NAME, PRICE_DEVICE_NAME),
@@ -454,7 +408,7 @@ class PlanSensor(PriceEntity, SensorEntity):
         """Why there is no plan: a decision that makes none, or the status."""
         settings = getattr(self._price, "_settings", None)
         decision = decision_choice(settings.get(OPT_PRICE_DECISION)) if settings is not None else DECISION_PLAN
-        if decision in (DECISION_BANDS, DECISION_TARIFF):
+        if decision == DECISION_BANDS:
             return decision
         status = getattr(self._price, "status", None)
         if status in (PRICE_STATUS_NO_PRICE, PRICE_STATUS_NO_PLAN, PRICE_STATUS_OFF):

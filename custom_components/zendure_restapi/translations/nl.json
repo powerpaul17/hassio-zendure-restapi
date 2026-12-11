@@ -52,7 +52,7 @@
       },
       "price_control": {
         "title": "Prijssturing",
-        "description": "Zet de werkmodus van een batterij op basis van de stroomprijs: met een goedkope en een dure prijs, of met een dagplan over de prijzen van vandaag en morgen (Nord Pool, EPEX Spot, Zonneplan, …). Hij staat uit tot je hem aanzet. Je kunt ook een batterijcluster of het virtuele cluster kiezen: het dagplan rekent dan voor zijn batterijen samen en zet de werkmodus van het cluster. Met een vast tarief volgt hij de zon: één modus overdag, één 's nachts.",
+        "description": "Zet de werkmodus van een batterij op basis van de stroomprijs: met een goedkope en een dure prijs, of met een dagplan over de prijzen van vandaag en morgen (Nord Pool, EPEX Spot, Zonneplan, …). Hij staat uit tot je hem aanzet. Je kunt ook een batterijcluster of het virtuele cluster kiezen: het dagplan rekent dan voor zijn batterijen samen en zet de werkmodus van het cluster.",
         "data": {
           "battery_entry": "Batterij of cluster",
           "price_entity": "Prijssensor (prijs per kWh)",
@@ -159,7 +159,7 @@
         },
         "data_description": {
           "price_contains": "Voor het dagplan. Nord Pool (HACS) met btw aan en zonder extra kosten: spotprijs incl. btw. Met btw uit: spotprijs. Met je hele tarief in de extra kosten: importprijs. EPEX Spot: sensor Market price: spotprijs; sensor Total price: importprijs. Zonneplan: importprijs.",
-          "price_entity": "Prijsbanden: elke sensor met de huidige prijs. Dagplan: een sensor met een prijslijst — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e of Frank Energie. Vast tarief: geen nodig."
+          "price_entity": "Prijsbanden: elke sensor met de huidige prijs. Dagplan: een sensor met een prijslijst — Nord Pool (HACS), EPEX Spot (HACS), Zonneplan, ENTSO-e of Frank Energie."
         }
       },
       "device": {
@@ -225,8 +225,7 @@
       "price_decision": {
         "state": {
           "price_bands": "Prijsbanden",
-          "day_plan": "Dagplan",
-          "fixed_tariff": "Vast tarief"
+          "day_plan": "Dagplan"
         },
         "name": "Beslissing"
       },
@@ -252,12 +251,6 @@
           "direct": "Direct",
           "price_control": "Price Control"
         }
-      },
-      "sunrise_mode": {
-        "name": "Modus bij zonsopkomst"
-      },
-      "sunset_mode": {
-        "name": "Modus bij zonsondergang"
       }
     },
     "sensor": {
@@ -364,9 +357,7 @@
           "cheap": "Goedkoop",
           "between": "Daartussen",
           "expensive": "Duur",
-          "paused": "Gepauzeerd (gecoördineerd)",
-          "sun_up": "Dag (zon op)",
-          "sun_down": "Nacht (zon onder)"
+          "paused": "Gepauzeerd (gecoördineerd)"
         },
         "name": "Status",
         "state_attributes": {
@@ -854,26 +845,11 @@
       },
       "copy_response_offset": {
         "name": "Extra reactietijd"
-      },
-      "fixed_import_price": {
-        "name": "Vaste importprijs"
-      },
-      "fixed_export_price": {
-        "name": "Vaste exportprijs"
-      },
-      "sunrise_offset": {
-        "name": "Verschuiving zonsopkomst"
-      },
-      "sunset_offset": {
-        "name": "Verschuiving zonsondergang"
       }
     },
     "switch": {
       "fanmode": {
         "name": "Ventilator altijd aan"
-      },
-      "net_metering": {
-        "name": "Salderen (teruglevering = inkoopprijs)"
       },
       "smart_mode": {
         "name": "Flash-schrijven overslaan"

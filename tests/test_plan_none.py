@@ -1,6 +1,6 @@
 """*Plan* without a day plan is `none` with a reason (v1.8.10).
 
-With Price bands, Fixed tariff, or a day plan that cannot plan, *Plan* used to
+With Price bands, or a day plan that cannot plan, *Plan* used to
 become unavailable, which read as a fault. It now stays available, shows
 `none` (*No day plan*) and says why in the attribute `reason`. With a plan it
 is unchanged. *Expected margin* stays unavailable without a plan.
@@ -16,7 +16,6 @@ from custom_components.zendure_restapi import price_entities as P
 from custom_components.zendure_restapi.const import (
     DECISION_BANDS,
     DECISION_PLAN,
-    DECISION_TARIFF,
     OPT_PRICE_DECISION,
     PLAN_ACTIONS,
     PRICE_STATUS_CHEAP,
@@ -38,7 +37,7 @@ def _sensor(cls, price):
     return s
 
 
-@pytest.mark.parametrize("decision", [DECISION_BANDS, DECISION_TARIFF])
+@pytest.mark.parametrize("decision", [DECISION_BANDS])
 def test_a_decision_without_a_plan_gives_none_with_its_name(decision):
     s = _sensor(P.PlanSensor, _price(decision=decision))
     assert s.available is True
