@@ -2403,7 +2403,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if self.protect_note and status != "protecting" and self.protect_note not in reason:
             reason = f"{reason}; {self.protect_note}"
         if self._passing and direction == "discharge":
-            reason = f"{reason}; passing {self._pass_watts:g} W of PV"
+            reason = f"{reason}; {self._passing_reason()}"
         if self._returning and direction == "discharge":
             reason = f"{reason}; exporting {self._return_watts:g} W of PV"
         self.state.status = status

@@ -301,6 +301,26 @@ class ProtectionMixin:
         self._pass_drain = 0
         self._pass_watts = 0.0
 
+    def _passing_reason(self) -> str:
+        """The sentence the status appends while the lower-bound pass-through runs.
+
+        Matches the wording of the pre-split controller: how much of the reported
+        solar actually reaches the house, plus the grid import it still leaves and
+        where discharging opens again.
+        """
+        solar = self._pass_watts
+        delivered = self.state.battery_power
+        passed = min(solar, max(0.0, delivered)) if isinstance(delivered, (int, float)) else solar
+        text = f"passing {passed:g} W of {solar:g} W solar to the house"
+        grid = self.state.meter_power
+        if grid is not None and grid > 0:
+            text += f", {grid:.0f} W from the grid"
+        data = self.port.snapshot or {}
+        floor = _soc_percent(data, "minSoc", 0.1)
+        if floor is not None:
+            text += f", discharges again from {floor + SOC_REARM_POINTS:g} %"
+        return text
+
     # ── PV export at the upper SOC bound ──────────────────────────────────
 
     def _grid_return_allowed(self, data: dict[str, Any]) -> bool:
