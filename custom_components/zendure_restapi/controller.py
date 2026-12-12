@@ -1012,7 +1012,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # number of watts. Which side of zero is in the name, not in the sign:
         # one counts import, the other export. Keeping both positive makes the
         # pair read alike and, on a slider, look alike.
-        return SmartGate(
+        gate = SmartGate(
             allow_charge=allow_charge,
             allow_discharge=allow_discharge,
             start_discharge=self.settings.get_int(OPT_START_DISCHARGE_AT),
@@ -1020,6 +1020,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             mode_charge=mode_charge,
             mode_discharge=mode_discharge,
         )
+        # The one authoritative gate for this cycle. The meter-sample clock
+        # (_tick_start_clock) reads it instead of re-deriving the same answer.
+        self._gate = gate
+        return gate
 
     def _smart_enter(self, data: dict[str, Any], mode: str, gate: SmartGate, grid: float) -> None:
         """Keep the Start after clock and note an entry into the smart mode.

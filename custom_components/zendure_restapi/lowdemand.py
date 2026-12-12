@@ -27,11 +27,6 @@ from .const import (
     START_GAP_MIN_W,
     START_GAP_SHARE,
     CONTROL_MIN_STEP,
-    MODE_SMART_CHARGE,
-    MODE_SMART_DISCHARGE,
-    MODE_SMART_MATCHING,
-    OPT_START_CHARGE_AT,
-    OPT_START_DISCHARGE_AT,
     OPT_DISCHARGE_BUFFER,
     OPT_MODE_THRESHOLD,
     OPT_OPERATION_MODE,
@@ -57,6 +52,9 @@ class LowDemandMixin:
     _start_quiet = False
     _smart_mode = None
     _entry_at = None
+    # The gate the mode loop computed on its last cycle; the meter-sample clock
+    # reads it instead of re-deriving the same answer (v1.11.1).
+    _gate = None
 
     # ── Stop below (v1.7.4) ──────────────────────────────────────────────
 
@@ -244,15 +242,21 @@ class LowDemandMixin:
         if grid is None or not isinstance(data, dict) or not data:
             self._clear_start_clock()
             return False
-        mode = self.settings.get(OPT_OPERATION_MODE)
-        full, empty = self._bounds(data)
-        allow_charge = mode in (MODE_SMART_MATCHING, MODE_SMART_CHARGE) and not full
-        allow_discharge = mode in (MODE_SMART_MATCHING, MODE_SMART_DISCHARGE) and not empty
+        # The gate the mode loop computed is the single answer to "which
+        # directions may run". Re-deriving it here is a second answer to the
+        # same question — and the pass-through (a discharge allowed while the
+        # battery reads empty) is exactly the case the two used to disagree on,
+        # so the clock cleared the start every sample and the panels never
+        # reached the house.
+        gate = self._gate
+        if gate is None:
+            self._clear_start_clock()
+            return False
         running = self._device_direction(data)
         self._clock_sample(
             grid, running,
-            self.settings.get_int(OPT_START_DISCHARGE_AT), -self.settings.get_int(OPT_START_CHARGE_AT),
-            allow_discharge, allow_charge,
+            gate.start_discharge, gate.start_charge,
+            gate.allow_discharge, gate.allow_charge,
         )
         wanted = self._start_dir
         if running != "none" or wanted is None or self._start_kicked:
