@@ -241,3 +241,29 @@ def test_in_smart_charge_only_a_quiet_charge_ends_and_nothing_waits(monkeypatch)
         clock.advance(10)
     assert data["inputLimit"] == 0 and data["outputLimit"] == 0
     assert c._start_dir is None, "discharging is not allowed, so nothing waits"
+
+
+def test_a_pass_through_waits_out_start_after(monkeypatch):
+    """The PV pass-through opens the discharge at the lower bound, and the
+    Start-after clock must let that start land on its sample like any other.
+    The meter tick clears the wait every sample while it fails to honour the
+    pass-through, so the panels never reach the house."""
+    from unittest.mock import AsyncMock
+
+    c, clock, feed = battery(monkeypatch)
+    c._last_direction = "none"
+    c._bounds = lambda data: (False, True)               # sitting on the lower bound
+    data = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0,
+            "acMode": C.AC_MODE_CHARGE, "solarInputPower": 500}
+    feed.grid, feed.own = 3.0, 0.0
+    cycle(c, data)                                        # entering the mode, nothing asked
+    clock.advance(1)
+    feed.grid = 800.0                                     # the house asks for power
+    cycle(c, data)                                        # the pass-through wait starts
+    c.async_run = AsyncMock()
+    for second in range(1, 36):
+        clock.advance(1)
+        trim_sample(c, data)
+        if second < 30:
+            assert c.async_run.await_count == 0, f"still waiting at {second} s"
+    assert c.async_run.await_count == 1, "the pass-through starts after Start after"
