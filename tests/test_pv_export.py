@@ -15,6 +15,7 @@ import asyncio
 
 from custom_components.zendure_restapi import const as K
 from custom_components.zendure_restapi import controller as C
+from custom_components.zendure_restapi.control_util import Direction
 from custom_components.zendure_restapi.protection import SOC_LIMIT_LOWER, SOC_LIMIT_UPPER, _solar_watts
 from tests.helpers import make_controller, sent
 
@@ -141,7 +142,7 @@ def quick_controller(monkeypatch):
 def test_quick_charge_exports_at_full(monkeypatch):
     c = quick_controller(monkeypatch)
     data = full_battery(500)
-    asyncio.run(c._apply_quick(data, charging=True))
+    asyncio.run(c._apply_quick(data, direction=Direction.CHARGE))
     assert data["outputLimit"] == 500, "the surplus exports through the discharge direction"
     assert data["inputLimit"] == 0, "the charge direction is cleared"
 
@@ -149,7 +150,7 @@ def test_quick_charge_exports_at_full(monkeypatch):
 def test_quick_charge_charges_when_grid_return_off(monkeypatch):
     c = quick_controller(monkeypatch)
     data = full_battery(500, grid_return=2)
-    asyncio.run(c._apply_quick(data, charging=True))
+    asyncio.run(c._apply_quick(data, direction=Direction.CHARGE))
     assert data["inputLimit"] == 2400, "without grid return the charge keeps its order"
 
 
@@ -157,14 +158,14 @@ def test_quick_charge_charges_when_not_full(monkeypatch):
     c = quick_controller(monkeypatch)
     data = full_battery(500)
     data["socLimit"] = 0
-    asyncio.run(c._apply_quick(data, charging=True))
+    asyncio.run(c._apply_quick(data, direction=Direction.CHARGE))
     assert data["inputLimit"] == 2400
 
 
 def test_quick_discharge_caps_at_solar_when_empty(monkeypatch):
     c = quick_controller(monkeypatch)
     data = empty_battery(500)
-    asyncio.run(c._apply_quick(data, charging=False))
+    asyncio.run(c._apply_quick(data, direction=Direction.DISCHARGE))
     assert data["outputLimit"] == 500, "an empty battery passes PV, capped at the panels"
 
 
@@ -172,7 +173,7 @@ def test_quick_discharge_at_max_when_not_empty(monkeypatch):
     c = quick_controller(monkeypatch)
     data = empty_battery(500)
     data["socLimit"] = 0
-    asyncio.run(c._apply_quick(data, charging=False))
+    asyncio.run(c._apply_quick(data, direction=Direction.DISCHARGE))
     assert data["outputLimit"] == 2400
 
 

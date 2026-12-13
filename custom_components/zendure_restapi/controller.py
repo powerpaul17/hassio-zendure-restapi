@@ -129,7 +129,7 @@ from .const import (  # noqa: F401
 )
 # The controller in parts (v1.8.8): the trim loop, SOC protection and low
 # demand live in their own modules as mixins of ZendureController.
-from .control_util import _as_int, _clamp, _today, _ac_mode, _direction, _limit_key, _pick
+from .control_util import Direction, _as_int, _clamp, _today
 from .lowdemand import LowDemandMixin
 from .protection import ProtectionMixin, _refused
 from .trim import TrimMixin
@@ -171,7 +171,7 @@ class SmartGate:
 
 
 # Keys through which the device publishes its own power ceiling.
-DEVICE_CAP_KEY = {True: "chargeMaxLimit", False: "inverseMaxPower"}
+DEVICE_CAP_KEY = {Direction.CHARGE: "chargeMaxLimit", Direction.DISCHARGE: "inverseMaxPower"}
 
 # How many of this controller's own writes to remember per key, for telling its
 # own setpoints apart from the device's. Six covers the worst lag seen between
@@ -622,12 +622,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         direction = self._trim_direction
         data = self.port.snapshot or {}
         if grid is not None and direction is not None and data:
-            charging = direction == "charge"
-            buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
+            d = Direction(direction)
+            buffer = self.settings.get_int(d.pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
             want = grid - buffer   # positive: the battery should give more
-            limit = _as_int(data.get(_limit_key(charging))) or 0
-            cap = self._limit_cap(data, charging)
-            more = want < 0 if charging else want > 0
+            limit = _as_int(data.get(d.key)) or 0
+            cap = self._limit_cap(data, d)
+            more = want < 0 if d is Direction.CHARGE else want > 0
             if not ((more and limit >= cap) or (not more and limit <= 0)):
                 error = want
         self.measure.grid_sample(now, grid, error)
@@ -757,9 +757,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         elif mode == MODE_MANUAL:
             await self._apply_manual(data)
         elif mode == MODE_QUICK_CHARGE:
-            await self._apply_quick(data, charging=True)
+            await self._apply_quick(data, Direction.CHARGE)
         elif mode == MODE_QUICK_DISCHARGE:
-            await self._apply_quick(data, charging=False)
+            await self._apply_quick(data, Direction.DISCHARGE)
         elif mode in SMART_MODES:
             await self._apply_smart(data, mode)
         else:
@@ -872,21 +872,21 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._set_state("manual", "setpoint 0 W")
             return
 
-        charging = power > 0
-        if await self._reverse_guard(data, _direction(charging)):
+        direction = Direction.of(power > 0)
+        if await self._reverse_guard(data, direction.value):
             return
 
-        cap = self._cap(data, charging)
+        cap = self._cap(data, direction)
         limit = int(_clamp(abs(power), 0, cap))
-        await self._write_direction(data, _ac_mode(charging), limit)
+        await self._write_direction(data, direction.ac_mode, limit)
         self._set_state(
             "manual",
-            f"setpoint {power} W{_refused(data, charging)}",
+            f"setpoint {power} W{_refused(data, direction)}",
             target=limit,
-            direction=_direction(charging),
+            direction=direction.value,
         )
 
-    async def _apply_quick(self, data: dict[str, Any], charging: bool) -> None:
+    async def _apply_quick(self, data: dict[str, Any], direction: Direction) -> None:
         """Charge or discharge at the configured maximum, ignoring the meter.
 
         The pass-through applies here too (v1.11.0): at the lower bound the
@@ -894,18 +894,18 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         to the house, and at the upper bound a full battery with grid return
         on exports its surplus instead of letting the refused charge clip it.
         """
-        if await self._reverse_guard(data, _direction(charging)):
+        if await self._reverse_guard(data, direction.value):
             return
 
-        if not charging:
+        if direction is Direction.DISCHARGE:
             # Lower-bound pass-through: keep the discharge open, capped at the
             # reported solar, so the panels reach the house.
             self._discharge_open(data)
-            cap = self._limit_cap(data, False)
+            cap = self._limit_cap(data, Direction.DISCHARGE)
         elif self._return_open(data):
             # Upper-bound export: the charge is refused at the upper bound, so
             # the surplus exports through the discharge direction instead.
-            floor = self._return_floor(data, self._cap(data, False))
+            floor = self._return_floor(data, self._cap(data, Direction.DISCHARGE))
             await self._write_direction(data, AC_MODE_DISCHARGE, floor)
             self._set_state(
                 "quick",
@@ -915,14 +915,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             )
             return
         else:
-            cap = self._cap(data, charging)
+            cap = self._cap(data, direction)
 
-        await self._write_direction(data, _ac_mode(charging), cap)
+        await self._write_direction(data, direction.ac_mode, cap)
         self._set_state(
             "quick",
-            f"{'charging' if charging else 'discharging'} at maximum{_refused(data, charging)}",
+            f"{'charging' if direction is Direction.CHARGE else 'discharging'} at maximum{_refused(data, direction)}",
             target=cap,
-            direction=_direction(charging),
+            direction=direction.value,
         )
 
     async def _apply_smart(self, data: dict[str, Any], mode: str) -> None:
@@ -1138,10 +1138,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         quiet_discharge = idle and running == "discharge"
         quiet_charge = idle and running == "charge"
         if self._last_direction == "discharge" and (not idle or quiet_discharge):
-            await self._smart_step(data, charging=False, grid=grid, own=own, idle=idle)
+            await self._smart_step(data, Direction.DISCHARGE, grid=grid, own=own, idle=idle)
             return True
         if self._last_direction == "charge" and (not idle or quiet_charge):
-            await self._smart_step(data, charging=True, grid=grid, own=own, idle=idle)
+            await self._smart_step(data, Direction.CHARGE, grid=grid, own=own, idle=idle)
             return True
         return False
 
@@ -1165,7 +1165,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # so it starts at once without the Start after clock. The floor in
         # _compute_target keeps the output at the reported solar.
         if self._returning and gate.allow_discharge:
-            await self._smart_step(data, charging=False, grid=grid, own=own, idle=idle)
+            await self._smart_step(data, Direction.DISCHARGE, grid=grid, own=own, idle=idle)
             return
 
         # A direction starts only once the demand has stayed past its start
@@ -1181,9 +1181,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return
 
         if grid > gate.start_discharge and gate.allow_discharge:
-            await self._smart_step(data, charging=False, grid=grid, own=own, idle=idle)
+            await self._smart_step(data, Direction.DISCHARGE, grid=grid, own=own, idle=idle)
         elif grid < gate.start_charge and gate.allow_charge:
-            await self._smart_step(data, charging=True, grid=grid, own=own, idle=idle)
+            await self._smart_step(data, Direction.CHARGE, grid=grid, own=own, idle=idle)
         else:
             # Three different situations end up here and they are not the same
             # thing to read on a dashboard. The grid can be inside both start
@@ -1411,27 +1411,26 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     async def _smart_step(
         self,
         data: dict[str, Any],
-        charging: bool,
+        direction: Direction,
         grid: float,
         own: float,
         idle: bool,
     ) -> None:
         """Compute and apply one correction."""
-        direction = _direction(charging)
         # Whether this is a genuine direction change is a property of the
         # device, not of what this controller remembers doing.
-        starting = self._device_direction(data) != direction
+        starting = self._device_direction(data) != direction.value
 
         if starting and not idle:
             # A direction change while the battery is still moving power would
             # be acting on a reading that already includes the old direction.
             self._set_state(
                 "waiting",
-                f"battery at {own:.0f} W, waiting for idle before {direction}",
+                f"battery at {own:.0f} W, waiting for idle before {direction.value}",
             )
             return
 
-        computed = await self._compute_target(data, charging, grid, own, starting)
+        computed = await self._compute_target(data, direction, grid, own, starting)
         if computed is None:
             return
         target, current_val = computed
@@ -1440,21 +1439,21 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # above the run floor, the step from the floor to 0 would count as
         # settled and the small limit would stay.
         ending = target <= 0 < current_val
-        if await self._settle_or_report(direction, current_val, target, starting, ending):
+        if await self._settle_or_report(direction.value, current_val, target, starting, ending):
             return
 
-        await self._write_direction(data, _ac_mode(charging), target, key=_limit_key(charging))
-        if not charging and target > 0 and self._passing and self._pass_since is None:
+        await self._write_direction(data, direction.ac_mode, target, key=direction.key)
+        if direction is Direction.DISCHARGE and target > 0 and self._passing and self._pass_since is None:
             # The settle window runs from the moment the output carries power.
             self._pass_since = dt_util.utcnow()
 
-        if starting and await self._reverse_guard(data, _direction(charging)):
+        if starting and await self._reverse_guard(data, direction.value):
             return
 
-        self._book_step(charging, direction, target, own, grid, starting)
+        self._book_step(direction, target, own, grid, starting)
 
     async def _compute_target(
-        self, data: dict[str, Any], charging: bool, grid: float, own: float, starting: bool
+        self, data: dict[str, Any], direction: Direction, grid: float, own: float, starting: bool
     ) -> tuple[int, int] | None:
         """The limit to write this cycle, and the one the device currently holds.
 
@@ -1462,8 +1461,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         the direction and nothing should be written.
         """
         factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
-        buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
-        cap = self._limit_cap(data, charging)
+        buffer = self.settings.get_int(direction.pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
+        cap = self._limit_cap(data, direction)
 
         # Both buffers mean the same thing: how many watts of grid import to
         # aim for. Earlier versions subtracted the buffer in both branches,
@@ -1471,7 +1470,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # instead, under the same name. A little import is the cheaper way to
         # be wrong: exported energy earns the feed-in rate, while the same
         # energy kept in the battery is worth the import tariff.
-        if charging:
+        if direction is Direction.CHARGE:
             # grid is negative (export); soak up the surplus, leaving buffer.
             raw = (-grid - own + buffer) * factor
         else:
@@ -1483,8 +1482,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # a floor would keep the direction alive at its own value (v1.7.4).
         # A discharge exporting PV is held by its floor, not by demand, so the
         # stop rule does not apply to it (v1.11.0).
-        returning = not charging and self._returning
-        if not starting and not returning and await self._stop_below(data, _direction(charging), raw):
+        returning = direction is Direction.DISCHARGE and self._returning
+        if not starting and not returning and await self._stop_below(data, direction.value, raw):
             return None
 
         target = int(_clamp(raw, 0, cap))
@@ -1494,7 +1493,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # floor of 200 W and a 90 W house, the battery supplies 200 W and the
         # remainder goes to the grid. Zero-on-the-meter therefore only holds
         # while both floors are at 0, which is the default.
-        floor = self.settings.get_int(_pick(charging, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
+        floor = self.settings.get_int(direction.pick(OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
         if floor > 0 and target < floor:
             target = int(min(floor, cap))
 
@@ -1505,7 +1504,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if returning:
             target = max(target, self._return_floor(data, cap))
 
-        current_val = _as_int(data.get(_limit_key(charging)))
+        current_val = _as_int(data.get(direction.key))
         if current_val is None:
             current_val = -1
 
@@ -1523,15 +1522,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         else:
             self._zero_once = False
 
-        if not starting and not charging and current_val > 0:
+        if not starting and direction is Direction.DISCHARGE and current_val > 0:
             target = self._hold_raise(current_val, target, grid)
 
         return target, current_val
 
     def _book_step(
         self,
-        charging: bool,
-        direction: str,
+        direction: Direction,
         target: int,
         own: float,
         grid: float,
@@ -1556,9 +1554,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         times with an identical signature: 3000 W running, target 167 W,
         outstanding booked as nought.
         """
-        actual = own if not charging else -own
+        actual = own if direction is Direction.DISCHARGE else -own
         outstanding = target - actual
-        self._pending = outstanding if charging else -outstanding
+        self._pending = outstanding if direction is Direction.CHARGE else -outstanding
         self._prev_grid = grid
 
         if starting:
@@ -1570,7 +1568,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._start_since = None
             self._start_dir = None
             self._below_since = None
-        self._last_direction = direction if target > 0 else "none"
+        self._last_direction = direction.value if target > 0 else "none"
         self._idle_since = None
 
         # Trimming is handed the direction immediately, including on the
@@ -1581,14 +1579,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # with the trim loop never enabled. What made this unsafe before was
         # acting on a reading that predates the write; that is now refused in
         # _trim rather than avoided by standing still.
-        self._trim_direction = direction if target > 0 else None
+        self._trim_direction = direction.value if target > 0 else None
 
         factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
         self._set_state(
             "starting" if starting else "balancing",
             f"grid {grid:.0f} W, battery {own:.0f} W, factor {factor}",
             target=target,
-            direction=direction,
+            direction=direction.value,
         )
 
     async def _settle_or_report(
@@ -1625,20 +1623,20 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         )
         return True
 
-    def _cap(self, data: dict[str, Any], charging: bool) -> int:
+    def _cap(self, data: dict[str, Any], direction: Direction) -> int:
         """Effective power ceiling: the lower of the setting and the device.
 
         Writing a limit the hardware cannot honour is not harmful — the device
         clamps it — but it makes the reported target a number that can never be
         reached, which is misleading when reading the dashboard.
         """
-        setting = self.settings.get_int(_pick(charging, OPT_MAX_CHARGE_POWER, OPT_MAX_DISCHARGE_POWER))
-        device = _as_int(data.get(DEVICE_CAP_KEY[charging])) or 0
+        setting = self.settings.get_int(direction.pick(OPT_MAX_CHARGE_POWER, OPT_MAX_DISCHARGE_POWER))
+        device = _as_int(data.get(DEVICE_CAP_KEY[direction])) or 0
         if device > 0:
             return min(setting, device)
         return setting
 
-    def _limit_cap(self, data: dict[str, Any], charging: bool) -> int:
+    def _limit_cap(self, data: dict[str, Any], direction: Direction) -> int:
         """The ceiling a smart-mode limit is written against.
 
         The same cap as :meth:`_cap`, tightened while solar is being passed:
@@ -1646,8 +1644,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         nothing that would have to come from the cells. Quick and manual modes
         keep ``_cap`` alone — their order is the operator's.
         """
-        cap = self._cap(data, charging)
-        return cap if charging else self._pass_cap(data, cap)
+        cap = self._cap(data, direction)
+        return cap if direction is Direction.CHARGE else self._pass_cap(data, cap)
 
     # ── Rest state ───────────────────────────────────────────────────────
 

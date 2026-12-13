@@ -10,6 +10,7 @@ import asyncio
 
 from custom_components.zendure_restapi import controller as C
 from custom_components.zendure_restapi.const import START_GAP_MIN_W, START_GAP_SHARE
+from custom_components.zendure_restapi.control_util import Direction
 
 from .test_stop_below import controller
 
@@ -22,19 +23,19 @@ def test_the_gap_is_a_fifth_at_least_20_w(monkeypatch):
     assert (START_GAP_SHARE, START_GAP_MIN_W) == (0.20, 20)
     for stop, start in ((50, 70), (80, 100), (100, 120), (250, 300), (10, 30)):
         c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: stop, C.OPT_STOP_CHARGE_BELOW: stop})
-        assert c._start_threshold(False, 5) == start
-        assert c._start_threshold(True, 5) == start
+        assert c._start_threshold(Direction.DISCHARGE, 5) == start
+        assert c._start_threshold(Direction.CHARGE, 5) == start
 
 
 def test_without_a_stop_limit_nothing_changes(monkeypatch):
     c, _ = controller(monkeypatch)
-    assert c._start_threshold(False, 5) == 5
-    assert c._start_threshold(True, 30) == 30
+    assert c._start_threshold(Direction.DISCHARGE, 5) == 5
+    assert c._start_threshold(Direction.CHARGE, 30) == 30
 
 
 def test_a_start_threshold_above_the_gap_still_counts(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 50})
-    assert c._start_threshold(False, 150) == 150
+    assert c._start_threshold(Direction.DISCHARGE, 150) == 150
 
 
 def test_55_w_on_a_50_w_limit_no_longer_starts(monkeypatch):

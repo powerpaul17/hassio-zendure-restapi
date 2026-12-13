@@ -35,7 +35,7 @@ from .const import (
     OPT_STOP_CHARGE_BELOW,
     OPT_STOP_DISCHARGE_BELOW,
 )
-from .control_util import _today, _pick
+from .control_util import Direction, _today
 
 # The controller's own logger, so log settings for it keep covering these lines.
 _LOGGER = logging.getLogger(__package__ + ".controller")
@@ -58,9 +58,9 @@ class LowDemandMixin:
 
     # ── Stop below (v1.7.4) ──────────────────────────────────────────────
 
-    def _stop_limit(self, charging: bool) -> int:
+    def _stop_limit(self, direction: Direction) -> int:
         """The demand under which a running direction stops, 0 when off."""
-        return max(0, self.settings.get_int(_pick(charging, OPT_STOP_CHARGE_BELOW, OPT_STOP_DISCHARGE_BELOW)))
+        return max(0, self.settings.get_int(direction.pick(OPT_STOP_CHARGE_BELOW, OPT_STOP_DISCHARGE_BELOW)))
 
     def _stop_after(self) -> int:
         """Seconds the demand must stay under the limit before a direction stops."""
@@ -76,7 +76,7 @@ class LowDemandMixin:
         ~37 W of conversion loss at 145 W). The trim loop is not touched before:
         it follows the low demand until the time is up.
         """
-        limit = self._stop_limit(direction == "charge")
+        limit = self._stop_limit(Direction(direction))
         if limit <= 0 or raw >= limit:
             self._below_since = None
             self._below_dir = None
@@ -142,10 +142,10 @@ class LowDemandMixin:
         self._clock_sample(grid, "none", start_discharge, start_charge, allow_discharge, allow_charge)
         stopped = self._stopped
         if stopped is not None:
-            if self._stop_limit(stopped == "charge") <= 0 or self._stopped_mode != mode:
+            if self._stop_limit(Direction(stopped)) <= 0 or self._stopped_mode != mode:
                 stopped = self._stopped = None
-        discharge_at = self._start_threshold(False, start_discharge)
-        charge_at = self._start_threshold(True, -start_charge)
+        discharge_at = self._start_threshold(Direction.DISCHARGE, start_discharge)
+        charge_at = self._start_threshold(Direction.CHARGE, -start_charge)
         if grid > discharge_at and allow_discharge:
             wanted, demand, threshold = "discharge", grid, discharge_at
         elif -grid > charge_at and allow_charge:
@@ -201,8 +201,8 @@ class LowDemandMixin:
         the device's bounds rule that direction out, or when it already runs:
         a running direction does not wait for itself.
         """
-        discharge_at = self._start_threshold(False, start_discharge)
-        charge_at = self._start_threshold(True, -start_charge)
+        discharge_at = self._start_threshold(Direction.DISCHARGE, start_discharge)
+        charge_at = self._start_threshold(Direction.CHARGE, -start_charge)
         if grid > discharge_at and allow_discharge:
             wanted, demand = "discharge", grid
         elif -grid > charge_at and allow_charge:
@@ -416,7 +416,7 @@ class LowDemandMixin:
         self._raise_done = False
         self._raise_peak = 0
 
-    def _track_follow(self, charging: bool, current: int, grid: float) -> None:
+    def _track_follow(self, direction: Direction, current: int, grid: float) -> None:
         """Count a raise of the running direction that is back within a minute (v1.8.3).
 
         Measured on every meter sample while a discharge runs: the limit before
@@ -429,7 +429,7 @@ class LowDemandMixin:
         now = dt_util.utcnow()
         seconds = max(0.0, (now - self._follow_last).total_seconds()) if self._follow_last else 0.0
         self._follow_last = now
-        if charging:
+        if direction is Direction.CHARGE:
             # Charging follows the sun, not the house: a rise there is a cloud
             # passing, and a noisy meter made 45 "peaks" of it in 22 minutes.
             self._follow_since = None
@@ -460,7 +460,7 @@ class LowDemandMixin:
             self._follow_since = None
             self._follow_base = None
 
-    def _start_threshold(self, charging: bool, start: int) -> int:
+    def _start_threshold(self, direction: Direction, start: int) -> int:
         """Where a direction starts: its start threshold, or past its stop limit (v1.7.6).
 
         With a stop limit set the start lies START_GAP_SHARE above it, at least
@@ -470,7 +470,7 @@ class LowDemandMixin:
         again after Stop after, and again. With the stop limit at 0 nothing
         changes.
         """
-        stop = self._stop_limit(charging)
+        stop = self._stop_limit(direction)
         if stop <= 0:
             return start
         return max(start, stop + max(START_GAP_MIN_W, round(stop * START_GAP_SHARE)))

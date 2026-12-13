@@ -10,6 +10,7 @@ from datetime import timedelta
 from unittest.mock import AsyncMock
 
 from custom_components.zendure_restapi import controller as C
+from custom_components.zendure_restapi.control_util import Direction
 
 from .helpers import T0, make_controller
 
@@ -160,7 +161,7 @@ def test_compute_target_soaks_up_export_when_charging(monkeypatch):
     c = _smart_step_controller(monkeypatch)
     data = {"inputLimit": 400, "outputLimit": 0}
 
-    result = run(c._compute_target(data, charging=True, grid=-500, own=0, starting=False))
+    result = run(c._compute_target(data, direction=Direction.CHARGE, grid=-500, own=0, starting=False))
 
     assert result == (500, 400)
 
@@ -169,14 +170,14 @@ def test_compute_target_returns_none_when_the_stop_rule_ends_it(monkeypatch):
     c = _smart_step_controller(monkeypatch)
     monkeypatch.setattr(c, "_stop_below", AsyncMock(return_value=True))
 
-    assert run(c._compute_target({}, charging=False, grid=0, own=0, starting=False)) is None
+    assert run(c._compute_target({}, direction=Direction.DISCHARGE, grid=0, own=0, starting=False)) is None
 
 
 def test_compute_target_raises_the_floor(monkeypatch):
     c = _smart_step_controller(monkeypatch, **{C.OPT_MIN_CHARGE_POWER: 200})
     data = {"inputLimit": 0, "outputLimit": 0}
 
-    target, current_val = run(c._compute_target(data, charging=True, grid=-50, own=0, starting=False))
+    target, current_val = run(c._compute_target(data, direction=Direction.CHARGE, grid=-50, own=0, starting=False))
 
     assert target == 200, "a floor raises the target above what the meter asks"
 
@@ -189,7 +190,7 @@ def test_book_step_records_a_start(monkeypatch):
     c._last_direction = None
     c._stopped = "discharge"
 
-    c._book_step(charging=True, direction="charge", target=500, own=-100, grid=-500, starting=True)
+    c._book_step(direction=Direction.CHARGE, target=500, own=-100, grid=-500, starting=True)
 
     assert c._pending == 400
     assert c._prev_grid == -500
@@ -209,7 +210,7 @@ def test_trim_target_moves_the_limit_against_the_meter(monkeypatch):
     monkeypatch.setattr(c, "_hold_raise", lambda current, target, grid: target)
     c._pending = 0.0
 
-    target, buffer = c._trim_target({}, charging=True, grid=-100, current=500)
+    target, buffer = c._trim_target({}, direction=Direction.CHARGE, grid=-100, current=500)
 
     assert (target, buffer) == (550, 0)
 

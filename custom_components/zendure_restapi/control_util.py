@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import Enum
 from typing import Any
 
 from homeassistant.util import dt as dt_util
@@ -27,21 +28,38 @@ def _as_int(value: Any) -> int | None:
         return None
 
 
-def _direction(charging: bool) -> str:
-    """The direction name for a charging flag: "charge" or "discharge"."""
-    return "charge" if charging else "discharge"
+class Direction(Enum):
+    """Charge or discharge: the one axis every controller decision runs on.
 
+    The controller used to thread a bare ``charging`` bool through every
+    method and translate it through four helpers (``_direction``, ``_limit_key``,
+    ``_ac_mode``, ``_pick``). Bundling the flag with what it derives lets a
+    branch read as "for this direction" instead of "if charging, pick A else B".
+    """
 
-def _limit_key(charging: bool) -> str:
-    """The device limit key a direction writes: inputLimit or outputLimit."""
-    return "inputLimit" if charging else "outputLimit"
+    CHARGE = "charge"
+    DISCHARGE = "discharge"
 
+    @property
+    def key(self) -> str:
+        """The device limit key this direction writes: inputLimit or outputLimit."""
+        return "inputLimit" if self is Direction.CHARGE else "outputLimit"
 
-def _ac_mode(charging: bool) -> int:
-    """The acMode the device expects for a direction."""
-    return AC_MODE_CHARGE if charging else AC_MODE_DISCHARGE
+    @property
+    def ac_mode(self) -> int:
+        """The acMode the device expects for this direction."""
+        return AC_MODE_CHARGE if self is Direction.CHARGE else AC_MODE_DISCHARGE
 
+    def pick(self, charge: Any, discharge: Any) -> Any:
+        """One of two values, chosen by the direction.
 
-def _pick(charging: bool, charge: Any, discharge: Any) -> Any:
-    """One of two values, chosen by the charging flag."""
-    return charge if charging else discharge
+        ``pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER)`` reads as one setting
+        with two values rather than two settings, so the argument order cannot
+        be swapped by mistake.
+        """
+        return charge if self is Direction.CHARGE else discharge
+
+    @classmethod
+    def of(cls, charging: bool) -> "Direction":
+        """The direction a charging flag names."""
+        return cls.CHARGE if charging else cls.DISCHARGE

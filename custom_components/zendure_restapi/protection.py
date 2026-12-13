@@ -37,7 +37,7 @@ from .const import (
     SOC_PROTECT_OFF,
     soc_protection_choice,
 )
-from .control_util import _as_int
+from .control_util import Direction, _as_int
 
 # The controller's own logger, so log settings for it keep covering these lines.
 _LOGGER = logging.getLogger(__package__ + ".controller")
@@ -87,13 +87,13 @@ def _soc_percent(data: dict[str, Any], key: str, scale: float) -> float | None:
         return None
 
 
-def _refused(data: dict[str, Any], charging: bool) -> str:
+def _refused(data: dict[str, Any], direction: Direction) -> str:
     """Suffix for quick and manual: those modes keep their order at a bound,
     because the order is the operator's, but the status says it lands nowhere."""
     full, empty = _soc_bounds(data)
-    if charging and full:
+    if direction is Direction.CHARGE and full:
         return ", refused by device: battery full (upper limit)"
-    if not charging and empty:
+    if direction is Direction.DISCHARGE and empty:
         return ", refused by device: battery empty (lower limit)"
     return ""
 
@@ -146,7 +146,7 @@ class ProtectionMixin:
 
         self._protecting = True
         self.protect_note = None
-        limit = self._cap(data, charging=True)
+        limit = self._cap(data, Direction.CHARGE)
         await self._write_direction(data, AC_MODE_CHARGE, limit)
         self._set_state(
             "protecting",

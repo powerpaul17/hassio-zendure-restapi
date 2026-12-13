@@ -33,7 +33,7 @@ from .const import (
     OPT_TRIM_THRESHOLD,
     OPT_TRIM_FACTOR,
 )
-from .control_util import _as_int, _clamp, _limit_key, _pick
+from .control_util import Direction, _as_int, _clamp
 
 # The controller's own logger, so log settings for it keep covering these lines.
 _LOGGER = logging.getLogger(__package__ + ".controller")
@@ -142,14 +142,14 @@ class TrimMixin:
             await self._fail_safe(data, "no valid meter reading")
             return
 
-        charging = direction == "charge"
+        d = Direction(direction)
         full, empty = self._bounds(data)
-        if (charging and full) or (not charging and empty):
+        if (d is Direction.CHARGE and full) or (d is Direction.DISCHARGE and empty):
             # The device has closed this direction. Adjusting a limit it
             # ignores is the write traffic the bound check exists to stop;
             # the mode loop clears the limit on its next cycle.
             return
-        key = _limit_key(charging)
+        key = d.key
         current = _as_int(data.get(key)) or 0
         if current <= 0:
             # Nothing is running any more; the mode loop decides what is next.
@@ -164,11 +164,11 @@ class TrimMixin:
                 self._prev_grid = None
             self._trim_source = self._source_used
 
-        self._track_follow(charging, current, grid)
+        self._track_follow(d, current, grid)
 
         self._trim_arrival(grid)
 
-        target, buffer = self._trim_target(data, charging, grid, current)
+        target, buffer = self._trim_target(data, d, grid, current)
 
         delta = target - current
         # Adjustments only. This loop never opens a direction — it is entered
@@ -182,7 +182,7 @@ class TrimMixin:
         await self._write(key, target, data)
         # Record it as ordered, in grid watts: a larger discharge limit means
         # the grid still has that much further to fall.
-        self._pending += delta if charging else -delta
+        self._pending += delta if d is Direction.CHARGE else -delta
         self._fast_write_at = dt_util.utcnow()
         self._trim_writes += 1
 
@@ -214,7 +214,7 @@ class TrimMixin:
         self._prev_grid = grid
 
     def _trim_target(
-        self, data: dict[str, Any], charging: bool, grid: float, current: int
+        self, data: dict[str, Any], direction: Direction, grid: float, current: int
     ) -> tuple[int, int]:
         """The limit the trim loop wants this cycle, and the buffer it used.
 
@@ -223,22 +223,22 @@ class TrimMixin:
         A discharge limit removes watts from the grid, a charge limit adds
         them, so the same intent moves the two the opposite way.
         """
-        buffer = self.settings.get_int(_pick(charging, OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
+        buffer = self.settings.get_int(direction.pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
         effective = (grid - buffer) + self._pending
         step = effective * self._trim_factor()
 
         target = int(_clamp(
-            current - step if charging else current + step,
+            current - step if direction is Direction.CHARGE else current + step,
             0,
-            self._limit_cap(data, charging),
+            self._limit_cap(data, direction),
         ))
 
         # The floor keeps the direction alive at at least this much, and blocks
         # the hand-back at zero: letting the trim loop release a limit the
         # setting demands would only have the mode loop restore it next poll.
-        floor = self.settings.get_int(_pick(charging, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
+        floor = self.settings.get_int(direction.pick(OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
         if floor > 0 and target < floor:
-            target = int(min(floor, self._limit_cap(data, charging)))
+            target = int(min(floor, self._limit_cap(data, direction)))
         # The trim loop does not end a direction either (v1.7.5): ending is
         # the mode loop's, after two cycles in a row with nothing to do, or the
         # stop rule's. Seen after short peaks: a trim step on a lagging reading
@@ -247,7 +247,7 @@ class TrimMixin:
             target = min(RUN_FLOOR_W, current)
         # A higher demand waits Raise after before a running discharge goes up
         # for it (v1.8.3); lower goes at once.
-        if not charging:
+        if direction is Direction.DISCHARGE:
             target = self._hold_raise(current, target, grid)
 
         return target, buffer
