@@ -86,7 +86,7 @@ def test_a_change_from_a_running_direction_waits_start_after(monkeypatch):
     data = {"smartMode": 1, "inputLimit": 30, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
     feed.grid, feed.own = 80.0, -30.0             # sunset: a quiet charge, the house asks 80 W
     cycle(c, data)
-    assert c._start_dir == "discharge" and not c._start_quiet
+    assert c.start_clock.direction == "discharge" and not c.start_clock.quiet
     assert c._start_needed("discharge") == 30.0, "a change, not a start from standstill"
 
 

@@ -77,7 +77,20 @@ def make_controller(mode: str, coordinator: Any | None = None) -> C.ZendureContr
     c._owns_limits = False
     c._standby_sent = False
     c._last_direction = "none"
-    c._reverse_until = None
+    # The grouped internal state, one object per small machine (see
+    # controller_state.py). A controller built without __init__ has none.
+    c.reverse_state = C.ReverseState()
+    c.stop_state = C.StopState()
+    c.start_clock = C.StartClock()
+    c.trim_state = C.TrimState()
+    c.rest_state = C.RestState()
+    c.stale_state = C.StaleState()
+    c.raise_state = C.RaiseState()
+    c.follow_state = C.FollowState()
+    c.pass_state = C.PassState()
+    c.return_state = C.ReturnState()
+    c.protect_state = C.ProtectState()
+    c.bounds_state = C.BoundsState()
     c._seen_limits = {}
     c._foreign_writes = 0
     c._writer = "none"

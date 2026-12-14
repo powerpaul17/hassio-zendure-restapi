@@ -127,28 +127,28 @@ class ProtectionMixin:
         target = floor + SOC_REARM_POINTS
         # A start needs the battery SOC_PROTECT_START_POINTS under its floor
         # (v1.8.6): the point the device drops at rest after closing is no reason.
-        if soc >= target or (not self._protecting and soc > floor - SOC_PROTECT_START_POINTS):
+        if soc >= target or (not self.protect_state.protecting and soc > floor - SOC_PROTECT_START_POINTS):
             self._stand_down()
             return False
 
-        if not self._protecting:
+        if not self.protect_state.protecting:
             # With Price Control (v1.7.6) the start may wait for the
             # cheapest quarter; once charging it carries on to the margin.
-            self.protect_note = self._protect_waits(data, soc, floor)
-            if self.protect_note is not None:
+            self.protect_state.note = self._protect_waits(data, soc, floor)
+            if self.protect_state.note is not None:
                 return False
 
         if await self._reverse_guard(data, "charge"):
             return True
 
-        self._protecting = True
-        self.protect_note = None
+        self.protect_state.protecting = True
+        self.protect_state.note = None
         limit = self._cap(data, Direction.CHARGE)
         await self._write_direction(data, AC_MODE_CHARGE, limit)
         self._set_state(
             "protecting",
             f"SOC {soc:g}% under {target:g}% (floor {floor:g}% + {SOC_REARM_POINTS}), charging"
-            + (f"; {self._protect_why}" if self._protect_why else ""),
+            + (f"; {self.protect_state.why}" if self.protect_state.why else ""),
             target=limit,
             direction="charge",
         )
@@ -160,10 +160,10 @@ class ProtectionMixin:
 
     def _stand_down(self) -> None:
         """SOC protection does not act: forget a run and a wait."""
-        self._protecting = False
-        self._protect_since = None
-        self._protect_why = None
-        self.protect_note = None
+        self.protect_state.protecting = False
+        self.protect_state.since = None
+        self.protect_state.why = None
+        self.protect_state.note = None
 
     def _protect_waits(self, data: dict[str, Any], soc: float, floor: float) -> str | None:
         """With Price Control: why the charge waits, or None to charge now (v1.7.6).
@@ -177,27 +177,27 @@ class ProtectionMixin:
         price list, when the window is over, or when the battery sits
         SOC_PROTECT_HARD_POINTS or more under its floor.
         """
-        self._protect_why = None
+        self.protect_state.why = None
         if self._soc_protection() != SOC_PROTECT_PRICE:
             return None
         now = dt_util.utcnow()
-        if self._protect_since is None:
-            self._protect_since = now
+        if self.protect_state.since is None:
+            self.protect_state.since = now
         if soc <= floor - SOC_PROTECT_HARD_POINTS:
-            self._protect_why = f"direct: {SOC_PROTECT_HARD_POINTS} points or more under the floor"
+            self.protect_state.why = f"direct: {SOC_PROTECT_HARD_POINTS} points or more under the floor"
             return None
-        deadline = self._protect_since + timedelta(hours=SOC_PROTECT_WINDOW_H)
+        deadline = self.protect_state.since + timedelta(hours=SOC_PROTECT_WINDOW_H)
         if now >= deadline:
-            self._protect_why = f"direct: waited {SOC_PROTECT_WINDOW_H} h"
+            self.protect_state.why = f"direct: waited {SOC_PROTECT_WINDOW_H} h"
             return None
         periods = [p for p in self._import_periods() if p[0] < deadline and p[1] > now]
         if not periods:
-            self._protect_why = "direct: no prices from Price Control"
+            self.protect_state.why = "direct: no prices from Price Control"
             return None
         # The cheapest, and of equal ones the first.
         best = min(periods, key=lambda p: (round(p[2], 5), p[0]))
         if best[0] <= now:
-            self._protect_why = f"cheapest price within {SOC_PROTECT_WINDOW_H} h: {best[2]:g} per kWh"
+            self.protect_state.why = f"cheapest price within {SOC_PROTECT_WINDOW_H} h: {best[2]:g} per kWh"
             return None
         current = next((p for p in periods if p[0] <= now < p[1]), None)
         at = dt_util.as_local(best[0]).strftime("%H:%M")
@@ -249,13 +249,14 @@ class ProtectionMixin:
             return True
 
         solar = _solar_watts(data)
-        threshold = PV_PASS_STOP_W if self._passing else PV_PASS_MIN_W
+        threshold = PV_PASS_STOP_W if self.pass_state.active else PV_PASS_MIN_W
         if solar < threshold:
             self._end_pass()
             return False
 
-        self._passing = True
-        self._pass_watts = solar
+        self.pass_state.active = True
+        self.pass_state.watts = solar
+
         return True
 
     def _pass_cap(self, data: dict[str, Any], cap: int) -> int:
@@ -267,14 +268,14 @@ class ProtectionMixin:
         therefore the reported solar and nothing above it; the panels coming
         up raise it on the next cycle by themselves.
         """
-        if not self._passing:
+        if not self.pass_state.active:
             return cap
         return int(min(cap, _solar_watts(data)))
 
     def _end_pass(self) -> None:
         """End a pass-through episode."""
-        self._passing = False
-        self._pass_watts = 0.0
+        self.pass_state.active = False
+        self.pass_state.watts = 0.0
 
     def _passing_reason(self) -> str:
         """The sentence the status appends while the lower-bound pass-through runs.
@@ -283,7 +284,7 @@ class ProtectionMixin:
         solar actually reaches the house, plus the grid import it still leaves and
         where discharging opens again.
         """
-        solar = self._pass_watts
+        solar = self.pass_state.watts
         delivered = self.state.battery_power
         passed = min(solar, max(0.0, delivered)) if isinstance(delivered, (int, float)) else solar
         text = f"passing {passed:g} W of {solar:g} W solar to the house"
@@ -333,13 +334,13 @@ class ProtectionMixin:
             return False
 
         solar = _solar_watts(data)
-        threshold = PV_PASS_STOP_W if self._returning else PV_PASS_MIN_W
+        threshold = PV_PASS_STOP_W if self.return_state.active else PV_PASS_MIN_W
         if solar < threshold:
             self._end_return()
             return False
 
-        self._returning = True
-        self._return_watts = solar
+        self.return_state.active = True
+        self.return_state.watts = solar
         return True
 
     def _return_floor(self, data: dict[str, Any], cap: int) -> int:
@@ -351,14 +352,14 @@ class ProtectionMixin:
         solar, and the panels coming up raise the limit on the next cycle by
         themselves.
         """
-        if not self._returning:
+        if not self.return_state.active:
             return 0
         return int(min(cap, _solar_watts(data)))
 
     def _end_return(self) -> None:
         """End an export episode."""
-        self._returning = False
-        self._return_watts = 0.0
+        self.return_state.active = False
+        self.return_state.watts = 0.0
 
     def _bounds(self, data: dict[str, Any]) -> tuple[bool, bool]:
         """(full, empty) as this battery must respect them."""
@@ -371,26 +372,26 @@ class ProtectionMixin:
         floor = _soc_percent(data, "minSoc", 0.1)
         ceiling = _soc_percent(data, "socSet", 0.1)
         if empty:
-            self._empty_latch = True
-        elif self._empty_latch and soc is not None and floor is not None and soc >= floor + SOC_REARM_POINTS:
-            self._empty_latch = False
+            self.bounds_state.empty_latch = True
+        elif self.bounds_state.empty_latch and soc is not None and floor is not None and soc >= floor + SOC_REARM_POINTS:
+            self.bounds_state.empty_latch = False
         if full:
-            self._full_latch = True
-        elif self._full_latch and soc is not None and ceiling is not None and soc <= ceiling - SOC_REARM_POINTS:
-            self._full_latch = False
-        full = full or self._full_latch
-        empty = empty or self._empty_latch
+            self.bounds_state.full_latch = True
+        elif self.bounds_state.full_latch and soc is not None and ceiling is not None and soc <= ceiling - SOC_REARM_POINTS:
+            self.bounds_state.full_latch = False
+        full = full or self.bounds_state.full_latch
+        empty = empty or self.bounds_state.empty_latch
         return full, empty
 
     def _blocked(self, direction: str) -> str:
         """Why a direction is closed, with where it opens again while held past the device."""
         text = SOC_BLOCKED[direction]
         data = self.port.snapshot or {}
-        if direction == "discharge" and self._empty_latch:
+        if direction == "discharge" and self.bounds_state.empty_latch:
             floor = _soc_percent(data, "minSoc", 0.1)
             if floor is not None:
                 text += f", discharges again from {floor + SOC_REARM_POINTS:g} %"
-        if direction == "charge" and self._full_latch:
+        if direction == "charge" and self.bounds_state.full_latch:
             ceiling = _soc_percent(data, "socSet", 0.1)
             if ceiling is not None:
                 text += f", charges again below {ceiling - SOC_REARM_POINTS:g} %"

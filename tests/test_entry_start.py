@@ -61,7 +61,7 @@ def test_leaving_the_smart_modes_makes_the_next_cycle_an_entry_again(monkeypatch
     data = dict(REST)
     feed.grid, feed.own = 3.0, 0.0
     cycle(c, data)
-    c._smart_mode = None                          # as _run says in standby, quick, manual or follow
+    c.start_clock.mode = None                          # as _run says in standby, quick, manual or follow
     clock.advance(600)
     feed.grid = 300.0
     cycle(c, data)

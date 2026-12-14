@@ -96,11 +96,11 @@ def test_direct_charges_at_once(monkeypatch):
 def test_price_control_waits_for_the_cheapest_quarter(monkeypatch):
     c, clock = battery(monkeypatch, prices=curve(0.40, 0.30, 0.10, 0.20))
     assert run(c, 8) is False, "the strategy carries on meanwhile"
-    assert not charged(c) and not c._protecting
-    assert "charges at" in c.protect_note and "0.1 per kWh" in c.protect_note and "now 0.4" in c.protect_note
+    assert not charged(c) and not c.protect_state.protecting
+    assert "charges at" in c.protect_state.note and "0.1 per kWh" in c.protect_state.note and "now 0.4" in c.protect_state.note
     clock.now = T0 + 2 * Q
     assert run(c, 8) is True and charged(c)
-    assert c.protect_note is None
+    assert c.protect_state.note is None
 
 
 def test_once_charging_it_carries_on_whatever_the_price(monkeypatch):
@@ -108,7 +108,7 @@ def test_once_charging_it_carries_on_whatever_the_price(monkeypatch):
     assert run(c, 8) is True
     clock.now = T0 + Q
     assert run(c, 12) is True, "past the floor, not yet at floor + 5"
-    assert run(c, 15) is False and not c._protecting
+    assert run(c, 15) is False and not c.protect_state.protecting
 
 
 def test_of_equal_prices_the_first(monkeypatch):
@@ -119,7 +119,7 @@ def test_of_equal_prices_the_first(monkeypatch):
 def test_without_prices_direct(monkeypatch):
     c, _ = battery(monkeypatch, prices=[])
     assert run(c, 8) is True and charged(c)
-    assert "no prices" in c._protect_why
+    assert "no prices" in c.protect_state.why
 
 
 def test_three_points_under_the_floor_direct(monkeypatch):
@@ -131,18 +131,18 @@ def test_after_the_window_direct(monkeypatch):
     late = T0 + timedelta(hours=7)
     c, clock = battery(monkeypatch, prices=curve(0.40, 0.40, 0.05) + [(late, late + Q, 0.01)])
     assert run(c, 8) is False, "waits for the 0.05 quarter; the 0.01 one lies past 6 h"
-    assert "0.05" in c.protect_note
+    assert "0.05" in c.protect_state.note
     clock.now = T0 + timedelta(hours=SOC_PROTECT_WINDOW_H)
     assert run(c, 8) is True
-    assert "waited" in c._protect_why
+    assert "waited" in c.protect_state.why
 
 
 def test_above_the_floor_it_forgets_the_wait(monkeypatch):
     c, _ = battery(monkeypatch, prices=curve(0.40, 0.10))
     run(c, 8)
-    assert c._protect_since is not None
+    assert c.protect_state.since is not None
     assert run(c, 10) is False
-    assert c._protect_since is None and c.protect_note is None
+    assert c.protect_state.since is None and c.protect_state.note is None
 
 
 def test_price_control_hands_out_the_periods_ahead(monkeypatch):
@@ -166,8 +166,8 @@ def test_one_point_under_the_floor_does_not_charge(monkeypatch):
     # lower at rest, and stays there (measured five times on a 3000 Mix AC+).
     for mode in (SOC_PROTECT_DIRECT, SOC_PROTECT_PRICE):
         c, _ = battery(monkeypatch, mode=mode, prices=curve(0.40, 0.10))
-        assert run(c, 9) is False and not charged(c) and not c._protecting
-        assert c.protect_note is None
+        assert run(c, 9) is False and not charged(c) and not c.protect_state.protecting
+        assert c.protect_state.note is None
 
 
 def test_the_thresholds():

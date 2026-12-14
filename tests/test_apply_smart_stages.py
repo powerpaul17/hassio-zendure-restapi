@@ -100,18 +100,18 @@ def test_adopt_leaves_a_matching_or_idle_direction(monkeypatch):
 def test_settle_reports_and_stops_within_the_threshold(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
     monkeypatch.setattr(c, "_mode_threshold", lambda: 10)
-    c._raise_since = None
-    c._trim_direction = None
+    c.raise_state.since = None
+    c.trim_state.direction = None
 
     assert run(c._settle_or_report("charge", 100, 105, False, False)) is True
-    assert c._trim_direction == "charge"
+    assert c.trim_state.direction == "charge"
     assert "within 10 W" in c._set_state.call_args.args[1]
 
 
 def test_settle_writes_nothing_when_outside_the_threshold(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
     monkeypatch.setattr(c, "_mode_threshold", lambda: 10)
-    c._raise_since = None
+    c.raise_state.since = None
 
     assert run(c._settle_or_report("charge", 100, 200, False, False)) is False
 
@@ -119,7 +119,7 @@ def test_settle_writes_nothing_when_outside_the_threshold(monkeypatch):
 def test_settle_never_swallows_a_start_or_an_end(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
     monkeypatch.setattr(c, "_mode_threshold", lambda: 10)
-    c._raise_since = None
+    c.raise_state.since = None
 
     assert run(c._settle_or_report("charge", 100, 100, True, False)) is False, "a start is always written"
     assert run(c._settle_or_report("charge", 100, 0, False, True)) is False, "an end is always written"
@@ -129,13 +129,13 @@ def test_settle_reports_a_held_discharge(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
     monkeypatch.setattr(c, "_mode_threshold", lambda: 10)
     monkeypatch.setattr(c, "_raise_after", lambda: 30)
-    c._raise_since = T0
-    c._raise_done = False
+    c.raise_state.since = T0
+    c.raise_state.done = False
     monkeypatch.setattr(C.dt_util, "utcnow", lambda: T0 + timedelta(seconds=5))
-    c._trim_direction = None
+    c.trim_state.direction = None
 
     assert run(c._settle_or_report("discharge", 100, 100, False, False)) is True
-    assert c._trim_direction == "discharge"
+    assert c.trim_state.direction == "discharge"
     assert "holds at 100 W" in c._set_state.call_args.args[1]
 
 
@@ -188,14 +188,14 @@ def test_book_step_records_a_start(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
     monkeypatch.setattr(c, "_hold_cycles", lambda: 3)
     c._last_direction = None
-    c._stopped = "discharge"
+    c.stop_state.stopped = "discharge"
 
     c._book_step(direction=Direction.CHARGE, target=500, own=-100, grid=-500, starting=True)
 
-    assert c._pending == 400
-    assert c._prev_grid == -500
-    assert c._hold == 3 and c._stopped is None
-    assert c._last_direction == "charge" and c._trim_direction == "charge"
+    assert c.trim_state.pending == 400
+    assert c.trim_state.prev_grid == -500
+    assert c._hold == 3 and c.stop_state.stopped is None
+    assert c._last_direction == "charge" and c.trim_state.direction == "charge"
     assert "starting" in c._set_state.call_args.args[0]
 
 
@@ -208,7 +208,7 @@ def test_trim_target_moves_the_limit_against_the_meter(monkeypatch):
     monkeypatch.setattr(c, "_trim_factor", lambda: 0.5)
     monkeypatch.setattr(c, "_limit_cap", lambda data, charging: 3000)
     monkeypatch.setattr(c, "_hold_raise", lambda current, target, grid: target)
-    c._pending = 0.0
+    c.trim_state.pending = 0.0
 
     target, buffer = c._trim_target({}, direction=Direction.CHARGE, grid=-100, current=500)
 
@@ -217,9 +217,9 @@ def test_trim_target_moves_the_limit_against_the_meter(monkeypatch):
 
 def test_trim_arrival_credits_a_landing_order(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
-    c._prev_grid = 100
-    c._pending = 50.0
+    c.trim_state.prev_grid = 100
+    c.trim_state.pending = 50.0
 
     c._trim_arrival(grid=200)
 
-    assert c._pending == 0.0 and c._prev_grid == 200
+    assert c.trim_state.pending == 0.0 and c.trim_state.prev_grid == 200

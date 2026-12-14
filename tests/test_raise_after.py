@@ -24,9 +24,9 @@ def run(monkeypatch, raise_after=15, **values):
 
 
 def trim(c, data):
-    c._source_used = c._trim_source = "test"
-    c._trim_writes = getattr(c, "_trim_writes", 0)
-    c._trim_direction = "discharge" if data["outputLimit"] else "charge"
+    c._source_used = c.trim_state.source = "test"
+    c.trim_state.writes = getattr(c, "_trim_writes", 0)
+    c.trim_state.direction = "discharge" if data["outputLimit"] else "charge"
     c.coordinator.data = data
     asyncio.run(c._trim())
 

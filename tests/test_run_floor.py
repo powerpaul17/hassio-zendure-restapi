@@ -19,13 +19,13 @@ def test_after_a_peak_the_limit_stays_at_the_floor_not_zero(monkeypatch):
     feed.grid, feed.own = -2041.0, 1920.0   # the peak is over, the reading lags
     cycle(c, data)
     assert data["outputLimit"] == RUN_FLOOR_W, "kept running at the floor"
-    assert c._last_direction == "discharge" and c._trim_direction == "discharge"
+    assert c._last_direction == "discharge" and c.trim_state.direction == "discharge"
     # next cycle the reading has caught up: the base load is taken up again
     clock.advance(10)
     feed.grid, feed.own = 120.0, float(RUN_FLOOR_W)
     cycle(c, data)
     assert data["outputLimit"] > 100
-    assert c._start_since is None and c.measure.skipped_peaks == 0
+    assert c.start_clock.since is None and c.measure.skipped_peaks == 0
 
 
 def test_a_second_cycle_with_nothing_to_do_ends_the_direction(monkeypatch):

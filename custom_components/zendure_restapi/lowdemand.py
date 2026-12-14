@@ -44,14 +44,6 @@ _LOGGER = logging.getLogger(__package__ + ".controller")
 class LowDemandMixin:
     """Stopping under the threshold, starting after a wait, and raising a running limit."""
 
-    # Defaults for controllers built without __init__ (tests, replays).
-    _smart_active = False
-    _start_peak = 0.0
-    _start_kicked = False
-    _start_jump = False
-    _start_quiet = False
-    _smart_mode = None
-    _entry_at = None
     # The gate the mode loop computed on its last cycle; the meter-sample clock
     # reads it instead of re-deriving the same answer (v1.11.1).
     _gate = None
@@ -78,28 +70,28 @@ class LowDemandMixin:
         """
         limit = self._stop_limit(Direction(direction))
         if limit <= 0 or raw >= limit:
-            self._below_since = None
-            self._below_dir = None
+            self.stop_state.below_since = None
+            self.stop_state.below_dir = None
             return False
         now = dt_util.utcnow()
-        if self._below_since is None or self._below_dir != direction:
-            self._below_since = now
-            self._below_dir = direction
-        waited = (now - self._below_since).total_seconds()
+        if self.stop_state.below_since is None or self.stop_state.below_dir != direction:
+            self.stop_state.below_since = now
+            self.stop_state.below_dir = direction
+        waited = (now - self.stop_state.below_since).total_seconds()
         after = self._stop_after()
         if waited < after:
             return False
         await self._write_many(REST_LIMITS, data)
         self._owns_limits = False
         self._last_direction = "none"
-        self._trim_direction = None
-        self._pending = 0.0
-        self._below_since = None
-        self._below_dir = None
-        self._stopped = direction
-        self._stopped_mode = str(self.settings.get(OPT_OPERATION_MODE))
-        self._start_since = None
-        self._start_dir = None
+        self.trim_state.direction = None
+        self.trim_state.pending = 0.0
+        self.stop_state.below_since = None
+        self.stop_state.below_dir = None
+        self.stop_state.stopped = direction
+        self.stop_state.stopped_mode = str(self.settings.get(OPT_OPERATION_MODE))
+        self.start_clock.since = None
+        self.start_clock.direction = None
         self._set_state(
             "tracking",
             f"stopped {direction}: demand {max(0.0, raw):.0f} W under {limit} W for {waited:.0f} s",
@@ -140,10 +132,10 @@ class LowDemandMixin:
         """
         # Nothing runs here, so nothing is excluded from the wait.
         self._clock_sample(grid, "none", start_discharge, start_charge, allow_discharge, allow_charge)
-        stopped = self._stopped
+        stopped = self.stop_state.stopped
         if stopped is not None:
-            if self._stop_limit(Direction(stopped)) <= 0 or self._stopped_mode != mode:
-                stopped = self._stopped = None
+            if self._stop_limit(Direction(stopped)) <= 0 or self.stop_state.stopped_mode != mode:
+                stopped = self.stop_state.stopped = None
         discharge_at = self._start_threshold(Direction.DISCHARGE, start_discharge)
         charge_at = self._start_threshold(Direction.CHARGE, -start_charge)
         if grid > discharge_at and allow_discharge:
@@ -224,7 +216,7 @@ class LowDemandMixin:
         the threshold counted as Start after already over, so the battery
         started or reversed at once. Now every sample that does not ask for
         the same direction ends the wait, and an ended wait is a skipped peak
-        with its real length. Only while a smart mode steers (_smart_active);
+        with its real length. Only while a smart mode steers (start_clock.active);
         anything else, or a meter without a reading, clears it.
 
         True when the wait is over on this sample while nothing runs, once
@@ -234,7 +226,7 @@ class LowDemandMixin:
         40 s; with Start after at 0 the first sample past the threshold now
         starts the battery.
         """
-        if not self._smart_active:
+        if not self.start_clock.active:
             self._clear_start_clock()
             return False
         data = self.port.snapshot
@@ -258,12 +250,12 @@ class LowDemandMixin:
             gate.start_discharge, gate.start_charge,
             gate.allow_discharge, gate.allow_charge,
         )
-        wanted = self._start_dir
-        if running != "none" or wanted is None or self._start_kicked:
+        wanted = self.start_clock.direction
+        if running != "none" or wanted is None or self.start_clock.kicked:
             return False
         if self._start_waited(wanted) < self._start_needed(wanted) and not self._entry_start(wanted):
             return False
-        self._start_kicked = True
+        self.start_clock.kicked = True
         return True
 
     def _clock_sample(
@@ -281,31 +273,31 @@ class LowDemandMixin:
         wanted, demand = self._start_wanted(
             grid, running, start_discharge, start_charge, allow_discharge, allow_charge,
         )
-        if self._start_dir is not None and wanted != self._start_dir:
+        if self.start_clock.direction is not None and wanted != self.start_clock.direction:
             self._skipped_peak()
-            self._start_since = None
-            self._start_dir = None
+            self.start_clock.since = None
+            self.start_clock.direction = None
         if wanted is None:
             return
-        if self._start_dir is None:
-            self._start_since = now
-            self._start_dir = wanted
-            self._start_wh = 0.0
-            self._start_last = now
-            self._start_peak = 0.0
-            self._start_kicked = False
-            self._start_jump = False
-            self._start_quiet = running == "none"
-        self._start_peak = max(self._start_peak, demand)
+        if self.start_clock.direction is None:
+            self.start_clock.since = now
+            self.start_clock.direction = wanted
+            self.start_clock.wh = 0.0
+            self.start_clock.last = now
+            self.start_clock.peak = 0.0
+            self.start_clock.kicked = False
+            self.start_clock.jump = False
+            self.start_clock.quiet = running == "none"
+        self.start_clock.peak = max(self.start_clock.peak, demand)
         # Soft start (v1.9.2): a jump only counts in the first seconds, and a
         # wait during which a direction ran is a change, never a soft start.
-        if demand >= RISE_MIN_W and (now - self._start_since).total_seconds() < SOFT_START_S:
-            self._start_jump = True
+        if demand >= RISE_MIN_W and (now - self.start_clock.since).total_seconds() < SOFT_START_S:
+            self.start_clock.jump = True
         if running != "none":
-            self._start_quiet = False
+            self.start_clock.quiet = False
         # What the grid gave meanwhile, for the skipped peak should it end so.
-        self._start_wh += demand * max(0.0, (now - self._start_last).total_seconds()) / 3600.0
-        self._start_last = now
+        self.start_clock.wh += demand * max(0.0, (now - self.start_clock.last).total_seconds()) / 3600.0
+        self.start_clock.last = now
 
     def _entry_start(self, wanted: str) -> bool:
         """Whether this wait began with the entry into the smart mode (v1.9.1).
@@ -317,9 +309,9 @@ class LowDemandMixin:
         demand that stood at the entry goes at once; a demand that begins
         later in the mode waits Start after as always.
         """
-        if self._entry_at is None or self._start_since is None or self._start_dir != wanted:
+        if self.start_clock.entry_at is None or self.start_clock.since is None or self.start_clock.direction != wanted:
             return False
-        return (self._start_since - self._entry_at).total_seconds() < 1.0
+        return (self.start_clock.since - self.start_clock.entry_at).total_seconds() < 1.0
 
     def _start_needed(self, wanted: str) -> float:
         """Seconds this wait has to last before `wanted` starts (v1.9.2).
@@ -333,23 +325,23 @@ class LowDemandMixin:
         """
         after = self._start_after()
         if (
-            self._start_dir == wanted
-            and self._start_quiet
-            and not self._start_jump
+            self.start_clock.direction == wanted
+            and self.start_clock.quiet
+            and not self.start_clock.jump
         ):
             return float(min(after, SOFT_START_S))
         return float(after)
 
     def _start_waited(self, wanted: str) -> float:
         """Seconds the demand has asked for `wanted` without a break, 0 if it does not."""
-        if self._start_since is None or self._start_dir != wanted:
+        if self.start_clock.since is None or self.start_clock.direction != wanted:
             return 0.0
-        return max(0.0, (dt_util.utcnow() - self._start_since).total_seconds())
+        return max(0.0, (dt_util.utcnow() - self.start_clock.since).total_seconds())
 
     def _clear_start_clock(self) -> None:
         """Forget a running wait without counting it as a skipped peak."""
-        self._start_since = None
-        self._start_dir = None
+        self.start_clock.since = None
+        self.start_clock.direction = None
 
     def _raise_after(self) -> int:
         """Seconds a higher demand lasts before a running discharge goes up for it (v1.8.3)."""
@@ -378,43 +370,43 @@ class LowDemandMixin:
             self._reset_raise()
             return target
         now = dt_util.utcnow()
-        ref = self._raise_ref if self._raise_since is not None else current
+        ref = self.raise_state.ref if self.raise_state.since is not None else current
         if target <= ref + self._raise_margin(ref):
-            if self._raise_since is not None and not self._raise_done and self._raise_peak - ref >= RISE_MIN_W:
+            if self.raise_state.since is not None and not self.raise_state.done and self.raise_state.peak - ref >= RISE_MIN_W:
                 # The demand fell back in time: a peak the battery did not follow.
                 # Counted from RISE_MIN_W only: a held rise of 120 W on a low
                 # base load is not a peak, and a night gave 52 of those.
                 self.measure.on_skipped_peak(
-                    _today(now), "discharge", (now - self._raise_since).total_seconds(),
-                    self._raise_wh, running=True,
+                    _today(now), "discharge", (now - self.raise_state.since).total_seconds(),
+                    self.raise_state.wh, running=True,
                 )
             self._reset_raise()
             return target
-        if self._raise_done:
+        if self.raise_state.done:
             return target
-        if self._raise_since is None:
-            self._raise_since = now
-            self._raise_ref = current
-            self._raise_wh = 0.0
-            self._raise_last = now
-            self._raise_peak = current
-        self._raise_peak = max(self._raise_peak, target)
+        if self.raise_state.since is None:
+            self.raise_state.since = now
+            self.raise_state.ref = current
+            self.raise_state.wh = 0.0
+            self.raise_state.last = now
+            self.raise_state.peak = current
+        self.raise_state.peak = max(self.raise_state.peak, target)
         # The grid's share of the rise, for the skipped peak should it end so.
         excess = max(0.0, grid - self.settings.get_int(OPT_DISCHARGE_BUFFER))
-        self._raise_wh += excess * max(0.0, (now - self._raise_last).total_seconds()) / 3600.0
-        self._raise_last = now
-        if (now - self._raise_since).total_seconds() >= after:
-            self._raise_done = True
+        self.raise_state.wh += excess * max(0.0, (now - self.raise_state.last).total_seconds()) / 3600.0
+        self.raise_state.last = now
+        if (now - self.raise_state.since).total_seconds() >= after:
+            self.raise_state.done = True
             return target
-        return min(target, max(current, self._raise_ref))
+        return min(target, max(current, self.raise_state.ref))
 
     def _reset_raise(self) -> None:
-        self._raise_since = None
-        self._raise_ref = 0
-        self._raise_wh = 0.0
-        self._raise_last = None
-        self._raise_done = False
-        self._raise_peak = 0
+        self.raise_state.since = None
+        self.raise_state.ref = 0
+        self.raise_state.wh = 0.0
+        self.raise_state.last = None
+        self.raise_state.done = False
+        self.raise_state.peak = 0
 
     def _track_follow(self, direction: Direction, current: int, grid: float) -> None:
         """Count a raise of the running direction that is back within a minute (v1.8.3).
@@ -427,38 +419,38 @@ class LowDemandMixin:
         battery covered, and is not counted.
         """
         now = dt_util.utcnow()
-        seconds = max(0.0, (now - self._follow_last).total_seconds()) if self._follow_last else 0.0
-        self._follow_last = now
+        seconds = max(0.0, (now - self.follow_state.last).total_seconds()) if self.follow_state.last else 0.0
+        self.follow_state.last = now
         if direction is Direction.CHARGE:
             # Charging follows the sun, not the house: a rise there is a cloud
             # passing, and a noisy meter made 45 "peaks" of it in 22 minutes.
-            self._follow_since = None
-            self._follow_base = None
+            self.follow_state.since = None
+            self.follow_state.base = None
             return
-        if self._follow_since is None:
-            if self._follow_base is not None and current > self._follow_base + max(RISE_MIN_W, self._raise_margin(self._follow_base)):
+        if self.follow_state.since is None:
+            if self.follow_state.base is not None and current > self.follow_state.base + max(RISE_MIN_W, self._raise_margin(self.follow_state.base)):
                 # Up since the previous sample: this sample's grid is already part of it.
-                self._follow_since = now - timedelta(seconds=seconds)
-                self._follow_import = 0.0
-                self._follow_export = 0.0
+                self.follow_state.since = now - timedelta(seconds=seconds)
+                self.follow_state.import_wh = 0.0
+                self.follow_state.export_wh = 0.0
             else:
-                self._follow_base = current
+                self.follow_state.base = current
                 return
         # Import is the part of the peak not covered, export the part overdone
         # while the battery came back down.
-        self._follow_import += max(0.0, grid) * seconds / 3600.0
-        self._follow_export += max(0.0, -grid) * seconds / 3600.0
-        lasted = (now - self._follow_since).total_seconds()
-        base = self._follow_base or 0
+        self.follow_state.import_wh += max(0.0, grid) * seconds / 3600.0
+        self.follow_state.export_wh += max(0.0, -grid) * seconds / 3600.0
+        lasted = (now - self.follow_state.since).total_seconds()
+        base = self.follow_state.base or 0
         if current <= base + self._raise_margin(base):
             if lasted <= FOLLOWED_PEAK_S:
-                self.measure.on_followed_peak(_today(now), lasted, self._follow_import, self._follow_export)
-            self._follow_since = None
-            self._follow_base = current
+                self.measure.on_followed_peak(_today(now), lasted, self.follow_state.import_wh, self.follow_state.export_wh)
+            self.follow_state.since = None
+            self.follow_state.base = current
         elif lasted > FOLLOWED_PEAK_S:
             # A load the battery covers, not a peak: start again from here.
-            self._follow_since = None
-            self._follow_base = None
+            self.follow_state.since = None
+            self.follow_state.base = None
 
     def _start_threshold(self, direction: Direction, start: int) -> int:
         """Where a direction starts: its start threshold, or past its stop limit (v1.7.6).
@@ -487,15 +479,15 @@ class LowDemandMixin:
         lag a sample behind the battery and show its export for one reading.
         The demand has to stand on two readings at least a second apart.
         """
-        since, direction = self._start_since, self._start_dir
-        if since is None or direction is None or self._start_peak < RISE_MIN_W:
+        since, direction = self.start_clock.since, self.start_clock.direction
+        if since is None or direction is None or self.start_clock.peak < RISE_MIN_W:
             return
-        last = self._start_last
+        last = self.start_clock.last
         if last is None or (last - since).total_seconds() < 1.0:
             return
         now = dt_util.utcnow()
         self.measure.on_skipped_peak(
-            _today(now), direction, (now - since).total_seconds(), self._start_wh
+            _today(now), direction, (now - since).total_seconds(), self.start_clock.wh
         )
 
     def _mode_threshold(self) -> int:

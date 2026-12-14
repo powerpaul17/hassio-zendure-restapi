@@ -38,7 +38,7 @@ def test_empty_is_held_until_min_soc_plus_five():
     for level in (11, 12, 14):
         assert c._bounds(data(level))[1], f"still empty at {level} %"
     assert c._bounds(data(15)) == (False, False)
-    assert not c._empty_latch
+    assert not c.bounds_state.empty_latch
 
 
 def test_full_is_held_until_soc_set_minus_five():
@@ -101,18 +101,18 @@ def test_soc_protection_charges_on_to_min_soc_plus_five(monkeypatch):
 
     assert run(12) is False, "above the floor and not protecting: nothing to do"
     assert run(9) is False, "one point under the floor: the device's own drop (v1.8.6)"
-    assert run(8) is True and c._protecting
+    assert run(8) is True and c.protect_state.protecting
     assert ("inputLimit", 800) in [kv for req in sent(c) for kv in req]
     assert run(12) is True, "carries on past the floor"
     assert run(14) is True
-    assert run(15) is False and not c._protecting
+    assert run(15) is False and not c.protect_state.protecting
 
 
 def test_soc_protection_stands_down_in_standby():
     c = controller()
-    c._protecting = True
+    c.protect_state.protecting = True
     assert asyncio.run(c._handle_soc_protection(data(9), C.MODE_STANDBY)) is False
-    assert not c._protecting
+    assert not c.protect_state.protecting
 
 
 def test_the_devices_own_charge_at_empty_is_no_lost_write():

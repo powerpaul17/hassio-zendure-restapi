@@ -43,19 +43,19 @@ def controller_with_pack():
 def test_no_panels_leave_the_bound_alone():
     c = make_controller("smart_matching")
     assert c._discharge_open(empty_battery(0)) is False
-    assert c._passing is False
+    assert c.pass_state.active is False
 
 
 def test_solar_above_the_start_threshold_opens_the_pass():
     c = make_controller("smart_matching")
     assert c._discharge_open(empty_battery(60)) is True
-    assert c._passing is True
+    assert c.pass_state.active is True
 
 
 def test_pass_starts_only_above_the_start_threshold():
     c = make_controller("smart_matching")
     assert c._discharge_open(empty_battery(K.PV_PASS_MIN_W - 1)) is False
-    assert c._passing is False
+    assert c.pass_state.active is False
 
 
 def test_running_pass_survives_below_the_start_threshold():
@@ -63,14 +63,14 @@ def test_running_pass_survives_below_the_start_threshold():
     c = make_controller("smart_matching")
     assert c._discharge_open(empty_battery(60)) is True
     assert c._discharge_open(empty_battery(30)) is True
-    assert c._passing is True
+    assert c.pass_state.active is True
 
 
 def test_running_pass_ends_below_the_stop_threshold():
     c = make_controller("smart_matching")
     assert c._discharge_open(empty_battery(60)) is True
     assert c._discharge_open(empty_battery(K.PV_PASS_STOP_W - 1)) is False
-    assert c._passing is False
+    assert c.pass_state.active is False
 
 
 def test_ceiling_is_the_reported_solar():
@@ -93,7 +93,7 @@ def test_full_or_mid_battery_ignores_the_pass():
     data = empty_battery(60)
     data["socLimit"] = 0
     assert c._discharge_open(data) is True
-    assert c._passing is False
+    assert c.pass_state.active is False
 
 
 def test_a_pack_draw_does_not_stand_the_pass_down():
@@ -102,8 +102,8 @@ def test_a_pack_draw_does_not_stand_the_pass_down():
     data = empty_battery(60, pack=500)
     for _ in range(10):
         assert c._discharge_open(data) is True
-    assert c._passing is True
-    assert c._pass_watts == 60.0
+    assert c.pass_state.active is True
+    assert c.pass_state.watts == 60.0
 
 
 def test_the_converter_draw_keeps_the_pass_open():
@@ -112,7 +112,7 @@ def test_the_converter_draw_keeps_the_pass_open():
     for solar, pack in ((66, 19), (66, 24), (115, 24), (63, 69)):
         data = empty_battery(solar, pack)
         assert c._discharge_open(data) is True
-        assert c._passing is True
+        assert c.pass_state.active is True
 
 
 def test_leaving_the_bound_clears_the_episode():
@@ -123,7 +123,7 @@ def test_leaving_the_bound_clears_the_episode():
     data["socLimit"] = 0
     data["electricLevel"] = 20  # past minSoc + SOC_REARM_POINTS, so the latch clears
     assert c._discharge_open(data) is True
-    assert c._passing is False
+    assert c.pass_state.active is False
 
 
 # ── _solar_watts ──────────────────────────────────────────────────────────
@@ -166,23 +166,23 @@ class Settings:
 def controller(**values):
     c = make_controller(C.MODE_SMART_DISCHARGE)
     c.settings = Settings(**values)
-    c._trim_direction = None
-    c._pending = 0.0
+    c.trim_state.direction = None
+    c.trim_state.pending = 0.0
     c._hold = 0
-    c._resting = False
-    c._fast_write_at = None
+    c.rest_state.resting = False
+    c.trim_state.fast_write_at = None
     c._aside_logged = False
     c._commanded = 0
     c._idle_flag = False
     c._last_direction = "none"
     c._owns_limits = False
-    c._below_since = None
-    c._below_dir = None
-    c._stopped = None
-    c._stopped_mode = None
-    c._start_since = None
-    c._start_dir = None
-    c._prev_grid = None
+    c.stop_state.below_since = None
+    c.stop_state.below_dir = None
+    c.stop_state.stopped = None
+    c.stop_state.stopped_mode = None
+    c.start_clock.since = None
+    c.start_clock.direction = None
+    c.trim_state.prev_grid = None
     c.start_check = None
     c.waiting_for = "none"
     c.virtual = False

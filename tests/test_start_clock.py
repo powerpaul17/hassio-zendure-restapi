@@ -34,7 +34,7 @@ def test_a_peak_while_charging_leaves_no_clock_behind(monkeypatch):
     data = charging(400)
     feed.grid, feed.own = 2000.0, -400.0          # a kettle while the sun charges
     cycle(c, data)
-    assert c._start_dir == "discharge", "the wait runs while a direction runs"
+    assert c.start_clock.direction == "discharge", "the wait runs while a direction runs"
     for _ in range(9):
         clock.advance(1)
         tick(c, data)
@@ -43,7 +43,7 @@ def test_a_peak_while_charging_leaves_no_clock_behind(monkeypatch):
     tick(c, data)
     skipped = c.measure.switching["skipped"]
     assert c.measure.skipped_peaks == 1 and skipped["longest_s_today"] == 10.0
-    assert c._start_since is None
+    assert c.start_clock.since is None
     # five minutes of charging later, quietly at 30 W, one sample asks 80 W
     clock.advance(300)
     data = charging(400)
@@ -142,8 +142,8 @@ def test_a_single_reading_is_no_skipped_peak(monkeypatch):
 
 
 def trim_sample(c, data):
-    c._source_used = c._trim_source = "test"
-    c._trim_writes = getattr(c, "_trim_writes", 0)
+    c._source_used = c.trim_state.source = "test"
+    c.trim_state.writes = getattr(c, "_trim_writes", 0)
     c.coordinator.data = data
     asyncio.run(c._trim())
 
@@ -207,11 +207,11 @@ def test_a_meter_without_a_reading_clears_the_clock(monkeypatch):
     clock.advance(1)
     feed.grid = 400.0
     cycle(c, data)
-    assert c._start_dir == "discharge"
+    assert c.start_clock.direction == "discharge"
     c._meter_power = lambda: None
     clock.advance(1)
     tick(c, data)
-    assert c._start_since is None and c.measure.skipped_peaks == 0
+    assert c.start_clock.since is None and c.measure.skipped_peaks == 0
 
 
 def test_the_clock_is_kept_only_while_a_smart_mode_steers(monkeypatch):
@@ -223,11 +223,11 @@ def test_the_clock_is_kept_only_while_a_smart_mode_steers(monkeypatch):
     clock.advance(1)
     feed.grid = 400.0
     cycle(c, data)
-    assert c._start_dir == "discharge"
-    c._smart_active = False                       # as _run says before any other mode
+    assert c.start_clock.direction == "discharge"
+    c.start_clock.active = False                       # as _run says before any other mode
     clock.advance(1)
     tick(c, data)
-    assert c._start_since is None and c.measure.skipped_peaks == 0
+    assert c.start_clock.since is None and c.measure.skipped_peaks == 0
 
 
 def test_in_smart_charge_only_a_quiet_charge_ends_and_nothing_waits(monkeypatch):
@@ -240,7 +240,7 @@ def test_in_smart_charge_only_a_quiet_charge_ends_and_nothing_waits(monkeypatch)
         tick(c, data)
         clock.advance(10)
     assert data["inputLimit"] == 0 and data["outputLimit"] == 0
-    assert c._start_dir is None, "discharging is not allowed, so nothing waits"
+    assert c.start_clock.direction is None, "discharging is not allowed, so nothing waits"
 
 
 def test_a_pass_through_waits_out_start_after(monkeypatch):

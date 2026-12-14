@@ -63,11 +63,11 @@ class TrimMixin:
 
     async def async_trim(self) -> None:
         """Execute one trim step, once per meter sample. Never raises."""
-        if self._trim_busy or self._busy:
+        if self.trim_state.busy or self._busy:
             # The mode loop is authoritative; a trim that interleaved with it
             # would write against a half-applied decision.
             return
-        self._trim_busy = True
+        self.trim_state.busy = True
         try:
             await self._trim()
         except ZendureApiError as err:
@@ -75,7 +75,7 @@ class TrimMixin:
         except Exception:  # noqa: BLE001 - a control loop must not kill the poll
             _LOGGER.exception("Unexpected trim failure")
         finally:
-            self._trim_busy = False
+            self.trim_state.busy = False
 
     def _sample_noise(self) -> None:
         """Note the step of the meter since its last sample (v1.8.4).
@@ -87,19 +87,19 @@ class TrimMixin:
         grid, source = self._meter_reading()
         if grid is None:
             return
-        if self._noise is None or source != self._noise_source:
-            self._noise = deque(maxlen=NOISE_WINDOW)
-            self._noise_prev = None
-            self._noise_source = source
-        if self._noise_prev is not None:
-            self._noise.append(abs(grid - self._noise_prev))
-        self._noise_prev = grid
+        if self.trim_state.noise is None or source != self.trim_state.noise_source:
+            self.trim_state.noise = deque(maxlen=NOISE_WINDOW)
+            self.trim_state.noise_prev = None
+            self.trim_state.noise_source = source
+        if self.trim_state.noise_prev is not None:
+            self.trim_state.noise.append(abs(grid - self.trim_state.noise_prev))
+        self.trim_state.noise_prev = grid
 
     def meter_noise(self) -> float | None:
         """Median step of the meter per sample, once enough samples are in."""
-        if self._noise is None or len(self._noise) < NOISE_MIN_SAMPLES:
+        if self.trim_state.noise is None or len(self.trim_state.noise) < NOISE_MIN_SAMPLES:
             return None
-        return float(statistics.median(self._noise))
+        return float(statistics.median(self.trim_state.noise))
 
     def mode_threshold_advice(self) -> int | None:
         """A Mode threshold for this meter (v1.8.7): the upper quartile of its step
@@ -107,9 +107,9 @@ class TrimMixin:
 
         Advice only: the setting is the user's. A quiet meter gets the default.
         """
-        if self._noise is None or len(self._noise) < NOISE_MIN_SAMPLES:
+        if self.trim_state.noise is None or len(self.trim_state.noise) < NOISE_MIN_SAMPLES:
             return None
-        steps = sorted(self._noise)
+        steps = sorted(self.trim_state.noise)
         upper = steps[min(len(steps) - 1, int(MODE_ADVICE_SHARE * len(steps)))]
         rounded = -(-int(round(upper)) // MODE_ADVICE_STEP) * MODE_ADVICE_STEP
         return max(int(DEFAULTS[OPT_MODE_THRESHOLD]), rounded)
@@ -125,7 +125,7 @@ class TrimMixin:
             await self.async_run()
             return
         self._write_source = "trim"
-        direction = self._trim_direction
+        direction = self.trim_state.direction
         if direction is None:
             return
 
@@ -153,16 +153,16 @@ class TrimMixin:
         current = _as_int(data.get(key)) or 0
         if current <= 0:
             # Nothing is running any more; the mode loop decides what is next.
-            self._trim_direction = None
+            self.trim_state.direction = None
             return
 
-        if self._source_used != self._trim_source:
+        if self._source_used != self.trim_state.source:
             # The first source seen is not a switch: resetting there would make
             # the default `zendure` behave differently from v1.4.3 on the first
             # trim after every start.
-            if self._trim_source != "none":
-                self._prev_grid = None
-            self._trim_source = self._source_used
+            if self.trim_state.source != "none":
+                self.trim_state.prev_grid = None
+            self.trim_state.source = self._source_used
 
         self._track_follow(d, current, grid)
 
@@ -172,7 +172,7 @@ class TrimMixin:
 
         delta = target - current
         # Adjustments only. This loop never opens a direction — it is entered
-        # solely while _trim_direction is set, which the mode loop clears the
+        # solely while trim_state.direction is set, which the mode loop clears the
         # moment the running limit reaches zero. A threshold above the day's
         # surplus therefore cannot leave the battery idle: starting is the mode
         # loop's business, and there the threshold is skipped while starting.
@@ -182,18 +182,18 @@ class TrimMixin:
         await self._write(key, target, data)
         # Record it as ordered, in grid watts: a larger discharge limit means
         # the grid still has that much further to fall.
-        self._pending += delta if d is Direction.CHARGE else -delta
-        self._fast_write_at = dt_util.utcnow()
-        self._trim_writes += 1
+        self.trim_state.pending += delta if d is Direction.CHARGE else -delta
+        self.trim_state.fast_write_at = dt_util.utcnow()
+        self.trim_state.writes += 1
 
         if target <= 0:
             self._owns_limits = False
-            self._trim_direction = None
+            self.trim_state.direction = None
 
         self.state.meter_power = grid
         _LOGGER.debug(
             "trim | %s %sW -> %sW | grid=%.0fW buffer=%sW pending=%.0fW",
-            direction, current, target, grid, buffer, self._pending,
+            direction, current, target, grid, buffer, self.trim_state.pending,
         )
 
     def _trim_arrival(self, grid: float) -> None:
@@ -204,14 +204,14 @@ class TrimMixin:
         be credited: over-crediting would let the loop order the same watts
         twice, which is the whole thing this avoids.
         """
-        if self._prev_grid is not None and self._pending != 0.0:
-            moved = grid - self._prev_grid
-            if (self._pending < 0 < -moved) or (self._pending > 0 < moved):
-                if abs(moved) >= abs(self._pending):
-                    self._pending = 0.0
+        if self.trim_state.prev_grid is not None and self.trim_state.pending != 0.0:
+            moved = grid - self.trim_state.prev_grid
+            if (self.trim_state.pending < 0 < -moved) or (self.trim_state.pending > 0 < moved):
+                if abs(moved) >= abs(self.trim_state.pending):
+                    self.trim_state.pending = 0.0
                 else:
-                    self._pending -= moved
-        self._prev_grid = grid
+                    self.trim_state.pending -= moved
+        self.trim_state.prev_grid = grid
 
     def _trim_target(
         self, data: dict[str, Any], direction: Direction, grid: float, current: int
@@ -224,7 +224,7 @@ class TrimMixin:
         them, so the same intent moves the two the opposite way.
         """
         buffer = self.settings.get_int(direction.pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
-        effective = (grid - buffer) + self._pending
+        effective = (grid - buffer) + self.trim_state.pending
         step = effective * self._trim_factor()
 
         target = int(_clamp(

@@ -18,9 +18,9 @@ def status(monkeypatch, note, state="tracking", reason="grid 213 W, discharging 
     c, _, _ = battery(monkeypatch)
     c.state = SimpleNamespace(meter_power=213, battery_power=0)
     c.trace = SimpleNamespace(path=None)
-    c._trim_writes = 0
+    c.trim_state.writes = 0
     c._source_used = "test"
-    c.protect_note = note
+    c.protect_state.note = note
     C.ZendureController._set_state(c, state, reason)
     return c.state
 

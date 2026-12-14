@@ -50,14 +50,14 @@ class Clock:
 def controller(monkeypatch, **values):
     c = make_controller(C.MODE_SMART_MATCHING)
     c.settings = Settings(**values)
-    c._below_since = None
-    c._below_dir = None
-    c._stopped = None
-    c._stopped_mode = None
-    c._start_since = None
-    c._start_dir = None
-    c._trim_direction = "discharge"
-    c._pending = 0.0
+    c.stop_state.below_since = None
+    c.stop_state.below_dir = None
+    c.stop_state.stopped = None
+    c.stop_state.stopped_mode = None
+    c.start_clock.since = None
+    c.start_clock.direction = None
+    c.trim_state.direction = "discharge"
+    c.trim_state.pending = 0.0
     clock = Clock()
     monkeypatch.setattr(C.dt_util, "utcnow", clock)
     return c, clock
@@ -76,7 +76,7 @@ def test_off_by_default_writes_nothing(monkeypatch):
         assert run(c._stop_below(dict(DATA), "discharge", 20)) is False
         clock.advance(10)
     assert sent(c) == []
-    assert c._stopped is None
+    assert c.stop_state.stopped is None
 
 
 def test_stops_after_the_time_with_both_limits_in_one_request(monkeypatch):
@@ -88,8 +88,8 @@ def test_stops_after_the_time_with_both_limits_in_one_request(monkeypatch):
     clock.advance(10)
     assert run(c._stop_below(dict(DATA), "discharge", 60)) is True
     assert sent(c) == [[("outputLimit", 0)]], "the limit already at 0 is skipped"
-    assert c._stopped == "discharge"
-    assert c._last_direction == "none" and c._trim_direction is None and not c._owns_limits
+    assert c.stop_state.stopped == "discharge"
+    assert c._last_direction == "none" and c.trim_state.direction is None and not c._owns_limits
 
 
 def test_demand_back_above_the_limit_starts_the_time_again(monkeypatch):
@@ -114,7 +114,7 @@ def test_zero_seconds_stops_at_once_and_the_limit_is_per_direction(monkeypatch):
 
 def test_after_a_stop_a_short_peak_does_not_start_it_again(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
-    c._stopped, c._stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
     # 2.4 kW for 11 s, measured every half hour on a quiet night
     assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
@@ -123,15 +123,15 @@ def test_after_a_stop_a_short_peak_does_not_start_it_again(monkeypatch):
     clock.advance(10)
     # back to the base load, under the 100 W: the time starts again
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
-    assert c._start_since is None
+    assert c.start_clock.since is None
 
 
 def test_starts_again_after_the_time_above_the_larger_threshold(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
-    c._stopped, c._stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
     # the start threshold of 150 W is above the stop limit: 120 W is not enough
     assert run(c._hold_start(120, C.MODE_SMART_MATCHING, 150, -5, True, True)) is True
-    assert c._start_since is None
+    assert c.start_clock.since is None
     assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 150, -5, True, True)) is True
     clock.advance(30)
     assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 150, -5, True, True)) is False
@@ -139,21 +139,21 @@ def test_starts_again_after_the_time_above_the_larger_threshold(monkeypatch):
 
 def test_the_other_direction_starts_as_any_start_does(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
-    c._stopped, c._stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
     assert run(c._hold_start(-50, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
 
 
 def test_a_changed_mode_or_a_limit_back_at_zero_ends_the_stop(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
-    c._stopped, c._stopped_mode = "discharge", C.MODE_SMART_DISCHARGE
+    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_DISCHARGE
     # the stop of its own ends; a start still needs the demand past the stop limit
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
-    assert c._stopped is None
+    assert c.stop_state.stopped is None
     assert run(c._hold_start(150, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
-    c._stopped, c._stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
     c.settings.values[C.OPT_STOP_DISCHARGE_BELOW] = 0
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
-    assert c._stopped is None
+    assert c.stop_state.stopped is None
 
 
 def test_a_battery_stops_below_50_w_discharging_and_charging():
@@ -179,7 +179,7 @@ def test_start_after_holds_a_start_from_stand_still(monkeypatch):
     clock.advance(10)
     # a 10 s peak is over: the time starts again
     assert run(c._hold_start(3, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
-    assert c._start_since is None
+    assert c.start_clock.since is None
     # an oven: a jump, so Start after holds it (a demand without a jump
     # starts after a few seconds, see test_soft_start.py)
     assert run(c._hold_start(2000, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
@@ -206,7 +206,7 @@ def test_start_after_counts_per_direction_and_only_where_allowed(monkeypatch):
     clock.advance(10)
     assert run(c._hold_start(-800, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
     # discharging not allowed (empty, or smart_charge_only): nothing to hold
-    c._start_since = None
+    c.start_clock.since = None
     assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 5, -5, False, True)) is False
 
 
@@ -226,7 +226,7 @@ def test_without_a_stop_of_its_own_a_start_still_waits_for_the_stop_limit(monkey
     # A fresh controller after a restart of Home Assistant knows of no stop:
     # starting at 80 W with a 100 W stop limit would stop again after Stop after.
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
-    assert c._stopped is None
+    assert c.stop_state.stopped is None
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
     # v1.7.6: the start lies a fifth above the stop limit, 100 -> 120 W
     assert "under the start threshold 120 W" in c._set_state.call_args.args[1]

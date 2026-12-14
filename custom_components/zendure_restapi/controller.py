@@ -130,6 +130,20 @@ from .const import (  # noqa: F401
 # The controller in parts (v1.8.8): the trim loop, SOC protection and low
 # demand live in their own modules as mixins of ZendureController.
 from .control_util import Direction, _as_int, _clamp, _today
+from .controller_state import (
+    BoundsState,
+    FollowState,
+    PassState,
+    ProtectState,
+    RaiseState,
+    RestState,
+    ReturnState,
+    ReverseState,
+    StaleState,
+    StartClock,
+    StopState,
+    TrimState,
+)
 from .lowdemand import LowDemandMixin
 from .protection import ProtectionMixin, _refused
 from .trim import TrimMixin
@@ -222,53 +236,11 @@ GRID_OWNER_KEY = "_grid_owner"
 class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     """Turns an operation mode into device writes."""
 
-    # Held past the device's own SOC flags (v1.7.5), and SOC protection
-    # charging on to minSoc + SOC_REARM_POINTS. Class defaults, so a controller
-    # built without __init__ (tests) has them too.
-    _empty_latch = False
-    _full_latch = False
-    _protecting = False
-    # PV pass-through at the lower bound (v1.10.1): whether the output is open
-    # for the panels' sake and how much solar it is held at. Nothing here
-    # watches the pack: the device enforces its own lower bound.
-    _passing = False
-    _pass_since: datetime | None = None
-    _pass_watts = 0.0
-    # PV export at the upper bound (v1.11.0): whether the output is held open
-    # at the reported solar so a full battery's surplus exports to the grid.
-    _returning = False
-    _return_watts = 0.0
-    # SOC protection with Price Control (v1.7.6): when the battery fell
-    # under its floor, why it charges now, and what it waits for.
-    _protect_since: datetime | None = None
-    _protect_why: str | None = None
-    # Raise after (v1.8.3): since when a running discharge has been asked for
-    # more than its margin above the limit it held then (`_raise_ref`), the grid
-    # energy of that rise so far, and whether the wait is over for this rise.
-    _raise_since: datetime | None = None
-    _raise_ref = 0
-    _raise_wh = 0.0
-    _raise_peak = 0
-    # The meter's own step per sample (v1.8.4): what the trim threshold rises
-    # to on a noisy meter. Per source, emptied on a change of meter; made on
-    # the first sample, so a controller built without __init__ has it too.
-    _noise: deque | None = None
-    _noise_prev: float | None = None
-    _noise_source = "none"
-    # A limit left behind in standby (v1.8.7): since when, and whether the repair is up.
-    _stale_since: datetime | None = None
-    _stale_issue = False
+    # The internal state is grouped into the small machines in
+    # controller_state.py, each of which carries its own defaults so a
+    # controller built without __init__ (the tests) still answers. Two fields
+    # stay flat: they are not part of a machine.
     _restart_issue_up = False
-    _raise_last: datetime | None = None
-    _raise_done = False
-    # Followed peaks (v1.8.3): the limit a running direction held before it
-    # went up, since when it is up, and the grid energy in and out meanwhile.
-    _follow_base: int | None = None
-    _follow_since: datetime | None = None
-    _follow_import = 0.0
-    _follow_export = 0.0
-    _follow_last: datetime | None = None
-    protect_note: str | None = None
     # One mode cycle of "nothing to do" seen for a running direction.
     _zero_once = False
 
@@ -290,40 +262,24 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Whether the limit currently on the device was set by this controller.
         # Only what we set ourselves may be cleared on the way to standby.
         self._owns_limits = False
-        # When a reversal may complete. Held as a moment rather than a countdown
-        # of polls: what the inverter needs is time, and a number of polls means
-        # something different at every interval.
-        self._reverse_until: datetime | None = None
         self._last_direction = "none"
         self._idle_since: Any = None
-        # Stop below and Start after (v1.7.4): since when a running direction
-        # asks for less than its stop limit, which direction this controller
-        # stopped itself and in which mode, and since when a direction that is
-        # not running has been asked for above its start threshold.
-        self._below_since: datetime | None = None
-        self._below_dir: str | None = None
-        self._stopped: str | None = None
-        self._stopped_mode: str | None = None
-        self._start_since: datetime | None = None
-        self._start_dir: str | None = None
-        # Energy the grid gave while a start waited, and when that was last added.
-        self._start_wh = 0.0
-        self._start_last: datetime | None = None
-        # The Start after clock is kept on every meter sample while a smart
-        # mode steers (v1.9.0): whether it may, the highest demand of the
-        # wait (a skipped peak counts from RISE_MIN_W), and whether the mode
-        # loop was already called for the start of this wait.
-        self._smart_active = False
-        self._start_peak = 0.0
-        self._start_kicked = False
-        self._start_jump = False
-        self._start_quiet = False
-        # The smart mode last steered and when it was entered (v1.9.1): a
-        # demand that stood at the entry starts at once.
-        self._smart_mode: str | None = None
-        self._entry_at: datetime | None = None
-        # PV pass-through state lives in the class attributes above; they are
-        # the defaults a controller built without __init__ (tests) also has.
+
+        # The grouped internal state: one small machine per object, each with
+        # its own defaults and fields. See controller_state.py.
+        self.reverse_state = ReverseState()
+        self.stop_state = StopState()
+        self.start_clock = StartClock()
+        self.trim_state = TrimState()
+        self.rest_state = RestState()
+        self.stale_state = StaleState()
+        self.raise_state = RaiseState()
+        self.follow_state = FollowState()
+        self.pass_state = PassState()
+        self.return_state = ReturnState()
+        self.protect_state = ProtectState()
+        self.bounds_state = BoundsState()
+
         # Whether the one-time standby command has been sent for this stay in
         # standby. Cleared on the way out, so re-entering sends it again. None
         # until the first standby cycle decides it (v1.6.10): standby that is
@@ -332,48 +288,28 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         self._standby_sent: bool | None = None
 
         # ── Trim loop ────────────────────────────────────────────────
-        # The single contract point between the two loops. The mode loop sets
-        # this to a direction when it has established one it is balancing, and
-        # every other path leaves it at None. The trim loop acts if and only if
-        # it holds a direction, so a mode, a reversal, a hold or a protection
-        # cycle disables trimming by simply not enabling it. Re-deriving the
-        # conditions inside the fast loop would be a second answer to the same
-        # question, which is exactly the shape of bug this codebase keeps
-        # finding.
-        self._trim_direction: str | None = None
-        self._trim_busy = False
-        self._fast_write_at: datetime | None = None
-        # Ordered but not yet seen, in grid watts. Signed: negative means the
-        # grid is still expected to fall. This is the whole of what makes the
-        # loop device-independent — see const.py.
-        self._pending: float = 0.0
-        self._prev_grid: float | None = None
-        self._trim_writes = 0
+        # trim_state.direction is the single contract point between the two
+        # loops. The mode loop sets it to a direction when it has established
+        # one it is balancing, and every other path leaves it at None. The trim
+        # loop acts if and only if it holds a direction, so a mode, a reversal,
+        # a hold or a protection cycle disables trimming by simply not enabling
+        # it. Re-deriving the conditions inside the fast loop would be a second
+        # answer to the same question, which is exactly the shape of bug this
+        # codebase keeps finding.
         self._unsub_meter: Any = None
         self._unsub_external: Any = None
 
         # ── Meter source ─────────────────────────────────────────────
         # Which meter the last accepted reading came from. A change of source
-        # resets `_prev_grid`: the step between two different meters is their
-        # offset and their lag, not movement of the grid, and crediting it
-        # against `_pending` would book watts that never arrived.
+        # resets `trim_state.prev_grid`: the step between two different meters
+        # is their offset and their lag, not movement of the grid, and crediting
+        # it against `trim_state.pending` would book watts that never arrived.
         self._source_used = "none"
-        self._trim_source = "none"
 
         # ── One battery steers on the grid ───────────────────────────
         # Set once the entry unloads, so a claim it still holds lapses.
         self._unloaded = False
         self._aside_logged = False
-
-        # ── Rest state ───────────────────────────────────────────────
-        # When this controller has both of its own limits at zero across two
-        # consecutive polls, the flash-write flag is handed back so the
-        # inverter can drop to its low-power state. `_rest_since` marks when
-        # the pair was first seen at zero; `_resting` records that the flag has
-        # already been released, so it is written once and not held down.
-        # Repeating it is what made v0.5.0 fight the device into a square wave.
-        self._rest_since: datetime | None = None
-        self._resting = False
 
         # ── Trace recording ──────────────────────────────────────────
         # Who last moved each limit, and to what. An on-device energy manager
@@ -447,7 +383,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if self._unsub_meter is not None:
             self._unsub_meter()
             self._unsub_meter = None
-        self._trim_direction = None
+        self.trim_state.direction = None
         self.meter = meter
         if meter is None:
             _LOGGER.info(
@@ -471,7 +407,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if self._unsub_external is not None:
             self._unsub_external()
             self._unsub_external = None
-        self._trim_direction = None
+        self.trim_state.direction = None
         self.external = meter
         if meter is None:
             return
@@ -507,7 +443,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if self._unsub_external is not None:
             self._unsub_external()
             self._unsub_external = None
-        self._trim_direction = None
+        self.trim_state.direction = None
         # A repair left behind would outlive the entry; it comes back within a
         # quarter of an hour if the second controller is still there.
         self._issue(create=False)
@@ -616,7 +552,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         now = dt_util.utcnow()
         error: float | None = None
-        direction = self._trim_direction
+        direction = self.trim_state.direction
         data = self.port.snapshot or {}
         if grid is not None and direction is not None and data:
             d = Direction(direction)
@@ -700,10 +636,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # running direction. Clearing it here means every early return below —
         # no data, protection, standby, manual, quick, holding, blocked — stops
         # the trim loop without having to remember to say so.
-        self._trim_direction = None
+        self.trim_state.direction = None
         # Likewise the Start after clock: only a smart mode that steers keeps
         # it, and _apply_smart says so again on every cycle (v1.9.0).
-        self._smart_active = False
+        self.start_clock.active = False
 
         # The outstanding amount is not cleared here: this loop re-derives it
         # from measured battery power further down, and a reset in between
@@ -718,7 +654,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if mode not in SMART_MODES:
             self._release_grid()
             # The next smart cycle is an entry again (v1.9.1).
-            self._smart_mode = None
+            self.start_clock.mode = None
         if self._restart_mismatch:
             self._restart_check(data)
 
@@ -771,9 +707,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     async def _fail_safe(self, data: dict[str, Any], reason: str) -> None:
         """Stop the battery. Used when the meter cannot be believed."""
-        self._trim_direction = None
-        self._pending = 0.0
-        self._prev_grid = None
+        self.trim_state.direction = None
+        self.trim_state.pending = 0.0
+        self.trim_state.prev_grid = None
         for key in ("inputLimit", "outputLimit"):
             try:
                 if int(data.get(key) or 0) != 0:
@@ -853,7 +789,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._set_state("standby", "stopped and released, now passive")
             return
 
-        self._reverse_until = None
+        self.reverse_state.until = None
         self._check_stale_limit(data)
         self._set_state("standby", "passive, writing nothing")
 
@@ -981,7 +917,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         here would only undo the rest state on the next poll without a limit
         write ever happening.
         """
-        if data.get("smartMode") != 1 and not self._resting:
+        if data.get("smartMode") != 1 and not self.rest_state.resting:
             await self._write("smartMode", 1, data)
 
     def _smart_gate(self, data: dict[str, Any], mode: str) -> SmartGate:
@@ -1029,14 +965,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         cycle's own sample too, so the decisions below read a clock that
         includes it.
         """
-        self._smart_active = True
-        if self._smart_mode != mode:
+        self.start_clock.active = True
+        if self.start_clock.mode != mode:
             # Entering a smart mode (v1.9.1): after a restart or reload, from
             # standby, quick, manual or follow, or from another smart mode.
-            self._smart_mode = mode
+            self.start_clock.mode = mode
             # Only into a battery at rest: a direction still running ends
             # first, and the other one then waits as any change does.
-            self._entry_at = dt_util.utcnow() if self._device_direction(data) == "none" else None
+            self.start_clock.entry_at = dt_util.utcnow() if self._device_direction(data) == "none" else None
         self._clock_sample(
             grid, self._device_direction(data), gate.start_discharge, gate.start_charge,
             gate.allow_discharge, gate.allow_charge,
@@ -1070,7 +1006,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             running = self._device_direction(data)
             allowed = gate.allow_charge if running == "charge" else gate.allow_discharge
             if running != "none" and allowed and self._commanded > 0:
-                self._trim_direction = running
+                self.trim_state.direction = running
 
             # Report first, then count down. The other order announces "0 left"
             # on a cycle it still skips, which reads as a contradiction.
@@ -1161,7 +1097,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # condition (full, grid return on, panels producing), not a grid demand,
         # so it starts at once without the Start after clock. The floor in
         # _compute_target keeps the output at the reported solar.
-        if self._returning and gate.allow_discharge:
+        if self.return_state.active and gate.allow_discharge:
             await self._smart_step(data, Direction.DISCHARGE, grid=grid, own=own, idle=idle)
             return
 
@@ -1218,7 +1154,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         whole deviation and neither knows what the other ordered. With 1000 W
         of import both discharge 1000 W, the grid swings to -1000 W, both back
         off, and the pair oscillates. The bookkeeping that makes one loop
-        immune to double-ordering (`_pending`) only covers its own orders.
+        immune to double-ordering (`trim_state.pending`) only covers its own orders.
 
         So one battery steers and any other stands aside: the first controller
         to enter a smart mode holds the grid until it leaves the smart modes or
@@ -1256,8 +1192,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         await self._write_many(REST_LIMITS, data)
         self._owns_limits = False
         self._last_direction = "none"
-        self._pending = 0.0
-        self._prev_grid = None
+        self.trim_state.pending = 0.0
+        self.trim_state.prev_grid = None
         name = other.port.device_id or "another battery"
         reason = f"{name} already steers on the grid; smart modes run on one battery at a time"
         if not self._aside_logged:
@@ -1315,7 +1251,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         delay = self.settings.get_int(OPT_DIRECTION_DELAY)
         if delay <= 0:
-            self._reverse_until = None
+            self.reverse_state.until = None
             return False
 
         now = dt_util.utcnow()
@@ -1324,7 +1260,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # limits is the first thing the pause does, which leaves the device
         # reporting no direction at all — reading that as "nothing to reverse
         # from" would end the pause on the very next cycle.
-        if self._reverse_until is None:
+        if self.reverse_state.until is None:
             current = self._device_direction(data)
             if current in ("none", wanted):
                 return False
@@ -1332,13 +1268,13 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             await self._write_many(REST_LIMITS, data)
             self._owns_limits = False
             self._last_direction = "none"
-            self._reverse_until = now + timedelta(seconds=delay)
+            self.reverse_state.until = now + timedelta(seconds=delay)
             _LOGGER.debug(
                 "reversal %s -> %s: cleared both limits, pausing %ss",
                 current, wanted, delay,
             )
 
-        remaining = (self._reverse_until - now).total_seconds()
+        remaining = (self.reverse_state.until - now).total_seconds()
         if remaining > 0:
             self._set_state(
                 "reversing",
@@ -1347,7 +1283,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             )
             return True
 
-        self._reverse_until = None
+        self.reverse_state.until = None
         _LOGGER.debug("reversal pause elapsed, %s may start", wanted)
         return False
 
@@ -1392,13 +1328,13 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # near zero reads as idle, idle permits a direction change, and the
         # reversal is then written into an inverter that is running. Treating
         # the reading as "not idle" costs one cycle of patience.
-        if self._fast_write_at is not None:
+        if self.trim_state.fast_write_at is not None:
             started = self.port.fetch_started_at
-            if started is not None and self._fast_write_at >= started:
+            if started is not None and self.trim_state.fast_write_at >= started:
                 self._idle_flag = False
                 _LOGGER.debug(
                     "not idle: payload may predate the trim write at %s",
-                    self._fast_write_at,
+                    self.trim_state.fast_write_at,
                 )
                 return False
 
@@ -1476,7 +1412,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # a floor would keep the direction alive at its own value (v1.7.4).
         # A discharge exporting PV is held by its floor, not by demand, so the
         # stop rule does not apply to it (v1.11.0).
-        returning = direction is Direction.DISCHARGE and self._returning
+        returning = direction is Direction.DISCHARGE and self.return_state.active
         if not starting and not returning and await self._stop_below(data, direction.value, raw):
             return None
 
@@ -1550,18 +1486,18 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         actual = own if direction is Direction.DISCHARGE else -own
         outstanding = target - actual
-        self._pending = outstanding if direction is Direction.CHARGE else -outstanding
-        self._prev_grid = grid
+        self.trim_state.pending = outstanding if direction is Direction.CHARGE else -outstanding
+        self.trim_state.prev_grid = grid
 
         if starting:
             # Zero cycles means no settling state; the next poll evaluates
             # normally instead of reporting a hold it is not observing.
             self._hold = self._hold_cycles()
             # A start ends a stop of its own, whichever direction starts.
-            self._stopped = None
-            self._start_since = None
-            self._start_dir = None
-            self._below_since = None
+            self.stop_state.stopped = None
+            self.start_clock.since = None
+            self.start_clock.direction = None
+            self.stop_state.below_since = None
         self._last_direction = direction.value if target > 0 else "none"
         self._idle_since = None
 
@@ -1573,7 +1509,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # with the trim loop never enabled. What made this unsafe before was
         # acting on a reading that predates the write; that is now refused in
         # _trim rather than avoided by standing still.
-        self._trim_direction = direction.value if target > 0 else None
+        self.trim_state.direction = direction.value if target > 0 else None
 
         factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
         self._set_state(
@@ -1597,9 +1533,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         if abs(target - current_val) >= self._mode_threshold() or starting or ending:
             return False
-        if self._raise_since is not None and not self._raise_done:
-            waited = (dt_util.utcnow() - self._raise_since).total_seconds()
-            self._trim_direction = direction if current_val > 0 else None
+        if self.raise_state.since is not None and not self.raise_state.done:
+            waited = (dt_util.utcnow() - self.raise_state.since).total_seconds()
+            self.trim_state.direction = direction if current_val > 0 else None
             self._set_state(
                 "tracking",
                 f"discharge holds at {current_val} W: demand higher for {waited:.0f} of "
@@ -1608,7 +1544,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                 direction=direction,
             )
             return True
-        self._trim_direction = direction if current_val > 0 else None
+        self.trim_state.direction = direction if current_val > 0 else None
         self._set_state(
             "tracking",
             f"{direction} at {current_val} W, within {self._mode_threshold()} W",
@@ -1683,26 +1619,26 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # Any limit off zero ends the rest state. The flag is not written
             # back here: the write path does that, and two writers ordering the
             # same thing is how the older faults in this loop started.
-            self._rest_since = None
-            self._resting = False
+            self.rest_state.since = None
+            self.rest_state.resting = False
             return
 
         now = dt_util.utcnow()
-        if self._rest_since is None:
-            self._rest_since = now
+        if self.rest_state.since is None:
+            self.rest_state.since = now
             return
 
-        if self._resting:
+        if self.rest_state.resting:
             return
 
         # The floor keeps the hysteresis intact when the poll interval is set
         # short for a comparison run, where two polls could be two seconds.
-        if (now - self._rest_since).total_seconds() < CONTROL_REST_MIN_SECONDS:
+        if (now - self.rest_state.since).total_seconds() < CONTROL_REST_MIN_SECONDS:
             return
 
         if data.get("smartMode") != 0:
             await self._write("smartMode", 0, data)
-        self._resting = True
+        self.rest_state.resting = True
         _LOGGER.debug("resting: limits idle across two polls, flash-write flag released")
 
     # ── Readings ─────────────────────────────────────────────────────────
@@ -1921,9 +1857,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             "smart_mode": _as_int(data.get("smartMode")),
             "battery_age_s": age,
             "writer": writer,
-            "trim_direction": self._trim_direction or "none",
-            "pending_w": round(self._pending),
-            "trim_writes": self._trim_writes,
+            "trim_direction": self.trim_state.direction or "none",
+            "pending_w": round(self.trim_state.pending),
+            "trim_writes": self.trim_state.writes,
             "foreign_writes": self._foreign_writes,
             "meter_source": self._source_used,
             # Empty while the external meter has no current telegram, by the
@@ -2179,8 +2115,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         if self._stale_ignored():
             # Ignored on this Home Assistant (v1.8.10): no repair while in standby.
-            if self._stale_since is not None or self._stale_issue:
-                self._stale_since = None
+            if self.stale_state.since is not None or self.stale_state.issue:
+                self.stale_state.since = None
                 self._stale_limit_issue(False)
             return
         limits = (_as_int(data.get("inputLimit")) or 0, _as_int(data.get("outputLimit")) or 0)
@@ -2189,18 +2125,18 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         )
         now = dt_util.utcnow()
         if not stale:
-            if self._stale_since is not None or self._stale_issue:
-                self._stale_since = None
+            if self.stale_state.since is not None or self.stale_state.issue:
+                self.stale_state.since = None
                 self._stale_limit_issue(False)
             return
-        if self._stale_since is None:
-            self._stale_since = now
-        if not self._stale_issue and (now - self._stale_since).total_seconds() >= STALE_LIMIT_S:
+        if self.stale_state.since is None:
+            self.stale_state.since = now
+        if not self.stale_state.issue and (now - self.stale_state.since).total_seconds() >= STALE_LIMIT_S:
             self._stale_limit_issue(True, *limits)
 
     def _stale_limit_issue(self, create: bool, limit_in: int = 0, limit_out: int = 0) -> None:
         entry = getattr(self.port, "config_entry", None)
-        self._stale_issue = create
+        self.stale_state.issue = create
         self._issue_update(
             "stale_limit",
             create=create,
@@ -2222,14 +2158,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """The repair's Ignore (v1.8.10): no repair while the battery stays in
         standby, and nothing written to the battery."""
         self._set_stale_ignored(True)
-        self._stale_since = None
+        self.stale_state.since = None
         self._stale_limit_issue(False)
 
     def stop_once(self) -> None:
         """Stop the battery once from standby (v1.8.7): the repair's button."""
         self._standby_sent = False
         self._owns_limits = True
-        self._stale_since = None
+        self.stale_state.since = None
         self._stale_limit_issue(False)
 
     def reapply_mode(self) -> None:
@@ -2396,12 +2332,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # SOC protection that waits, for a cheaper quarter or for the sun, says
         # so in the status itself (v1.8.4), not only in an attribute: the mode
         # that runs meanwhile would otherwise hide why nothing charges.
-        if self.protect_note and status != "protecting" and self.protect_note not in reason:
-            reason = f"{reason}; {self.protect_note}"
-        if self._passing and direction == "discharge":
+        if self.protect_state.note and status != "protecting" and self.protect_state.note not in reason:
+            reason = f"{reason}; {self.protect_state.note}"
+        if self.pass_state.active and direction == "discharge":
             reason = f"{reason}; {self._passing_reason()}"
-        if self._returning and direction == "discharge":
-            reason = f"{reason}; exporting {self._return_watts:g} W of PV"
+        if self.return_state.active and direction == "discharge":
+            reason = f"{reason}; exporting {self.return_state.watts:g} W of PV"
         self.state.status = status
         self.state.reason = reason
         self.state.target_power = target
@@ -2419,10 +2355,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             "commanded_limit": self._commanded,
             "last_direction": self._last_direction,
             "writes_enabled": self.settings.get(OPT_OPERATION_MODE) != MODE_STANDBY,
-            "trim_direction": self._trim_direction or "none",
-            "trim_writes": self._trim_writes,
+            "trim_direction": self.trim_state.direction or "none",
+            "trim_writes": self.trim_state.writes,
             "trim_gain": self._trim_factor(),
-            "trim_pending": round(self._pending),
+            "trim_pending": round(self.trim_state.pending),
             # Adaptive trim threshold (v1.8.4): the meter's median step per
             # sample and the threshold the trim loop uses now.
             "meter_noise_w": None if self.meter_noise() is None else round(self.meter_noise()),
@@ -2438,9 +2374,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             "meter_active": self._source_used,
             "trace_file": self.trace.path,
             # SOC protection with Price Control waits for a cheaper quarter (v1.7.6).
-            "soc_protection_waits": self.protect_note,
-            "passing_pv_w": self._pass_watts if self._passing else None,
-            "exporting_pv_w": self._return_watts if self._returning else None,
+            "soc_protection_waits": self.protect_state.note,
+            "passing_pv_w": self.pass_state.watts if self.pass_state.active else None,
+            "exporting_pv_w": self.return_state.watts if self.return_state.active else None,
         }
 
         # One line per decision. The status sensor shows the outcome; this shows

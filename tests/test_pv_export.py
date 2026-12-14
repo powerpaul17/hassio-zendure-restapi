@@ -57,19 +57,19 @@ def test_return_open_requires_grid_return():
     c = make_controller("smart_matching")
     assert c._return_open(full_battery(60, grid_return=2)) is False
     assert c._return_open(full_battery(60, grid_return=0)) is False
-    assert c._returning is False
+    assert c.return_state.active is False
 
 
 def test_return_opens_above_the_start_threshold():
     c = make_controller("smart_matching")
     assert c._return_open(full_battery(60)) is True
-    assert c._returning is True
+    assert c.return_state.active is True
 
 
 def test_return_starts_only_above_the_start_threshold():
     c = make_controller("smart_matching")
     assert c._return_open(full_battery(K.PV_PASS_MIN_W - 1)) is False
-    assert c._returning is False
+    assert c.return_state.active is False
 
 
 def test_running_return_survives_below_the_start_threshold():
@@ -77,22 +77,22 @@ def test_running_return_survives_below_the_start_threshold():
     c = make_controller("smart_matching")
     assert c._return_open(full_battery(60)) is True
     assert c._return_open(full_battery(30)) is True
-    assert c._returning is True
+    assert c.return_state.active is True
 
 
 def test_running_return_ends_below_the_stop_threshold():
     c = make_controller("smart_matching")
     assert c._return_open(full_battery(60)) is True
     assert c._return_open(full_battery(K.PV_PASS_STOP_W - 1)) is False
-    assert c._returning is False
+    assert c.return_state.active is False
 
 
 def test_leaving_grid_return_ends_the_episode():
     c = make_controller("smart_matching")
     assert c._return_open(full_battery(60)) is True
     assert c._return_open(full_battery(60, grid_return=2)) is False
-    assert c._returning is False
-    assert c._return_watts == 0.0
+    assert c.return_state.active is False
+    assert c.return_state.watts == 0.0
 
 
 def test_mid_soc_ignores_the_return():
@@ -101,7 +101,7 @@ def test_mid_soc_ignores_the_return():
     data = full_battery(60)
     data["socLimit"] = 0
     assert c._return_open(data) is False
-    assert c._returning is False
+    assert c.return_state.active is False
 
 
 # ── the floor ─────────────────────────────────────────────────────────────
@@ -207,23 +207,23 @@ class Settings:
 def controller(**values):
     c = make_controller(C.MODE_SMART_DISCHARGE)
     c.settings = Settings(**values)
-    c._trim_direction = None
-    c._pending = 0.0
+    c.trim_state.direction = None
+    c.trim_state.pending = 0.0
     c._hold = 0
-    c._resting = False
-    c._fast_write_at = None
+    c.rest_state.resting = False
+    c.trim_state.fast_write_at = None
     c._aside_logged = False
     c._commanded = 0
     c._idle_flag = False
     c._last_direction = "none"
     c._owns_limits = False
-    c._below_since = None
-    c._below_dir = None
-    c._stopped = None
-    c._stopped_mode = None
-    c._start_since = None
-    c._start_dir = None
-    c._prev_grid = None
+    c.stop_state.below_since = None
+    c.stop_state.below_dir = None
+    c.stop_state.stopped = None
+    c.stop_state.stopped_mode = None
+    c.start_clock.since = None
+    c.start_clock.direction = None
+    c.trim_state.prev_grid = None
     c.start_check = None
     c.waiting_for = "none"
     c.virtual = False
