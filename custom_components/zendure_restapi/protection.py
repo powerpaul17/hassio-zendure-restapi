@@ -297,6 +297,17 @@ class ProtectionMixin:
             text += f", discharges again from {floor + SOC_REARM_POINTS:g} %"
         return text
 
+    def _returning_reason(self) -> str:
+        """The sentence the status appends while the upper-bound PV export runs.
+
+        Matches _passing_reason: how much of the reported solar actually reaches
+        the grid, the house taking the rest first.
+        """
+        solar = self.return_state.watts
+        export = self.state.meter_power
+        exported = max(0.0, -(export)) if isinstance(export, (int, float)) else solar
+        return f"exporting {exported:g} W of {solar:g} W solar to the grid"
+
     # ── PV export at the upper SOC bound ──────────────────────────────────
 
     def _grid_return_allowed(self, data: dict[str, Any]) -> bool:

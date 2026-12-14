@@ -842,7 +842,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             await self._write_direction(data, AC_MODE_DISCHARGE, floor)
             self._set_state(
                 "quick",
-                f"exporting {floor} W of PV (battery full)",
+                "discharging (battery full)",
                 target=floor,
                 direction="discharge",
             )
@@ -2337,7 +2337,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         if self.pass_state.active and direction == "discharge":
             reason = f"{reason}; {self._passing_reason()}"
         if self.return_state.active and direction == "discharge":
-            reason = f"{reason}; exporting {self.return_state.watts:g} W of PV"
+            reason = f"{reason}; {self._returning_reason()}"
         self.state.status = status
         self.state.reason = reason
         self.state.target_power = target
