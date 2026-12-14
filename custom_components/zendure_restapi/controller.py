@@ -184,6 +184,24 @@ class SmartGate:
     mode_discharge: bool
 
 
+@dataclass(frozen=True)
+class SmartContext:
+    """One smart-mode cycle's inputs, read once and handed to the ordered gates.
+
+    Bundling them keeps every gate's signature to one argument and makes the
+    gates interchangeable: a gate that did not handle the cycle returns False,
+    one that did returns True. The read order that fills this (adopt, smart
+    flag, gate, idle, entry) is the same one the old inline sequence used.
+    """
+
+    data: dict[str, Any]
+    mode: str
+    grid: float
+    own: float
+    idle: bool
+    gate: SmartGate
+
+
 # Keys through which the device publishes its own power ceiling.
 DEVICE_CAP_KEY = {Direction.CHARGE: "chargeMaxLimit", Direction.DISCHARGE: "inverseMaxPower"}
 
@@ -879,13 +897,22 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         idle = self._is_idle(data, own)
         self._smart_enter(data, mode, gate, grid)
 
-        if await self._smart_hold(data, grid, gate):
-            return
-        if await self._wind_down_forbidden(data, mode, gate):
-            return
-        if await self._balance_running(data, grid, own, idle):
-            return
-        await self._start_or_report(data, mode, grid, own, idle, gate)
+        ctx = SmartContext(data=data, mode=mode, grid=grid, own=own, idle=idle, gate=gate)
+        # The gates, in order; the first that returns True handled this cycle and
+        # the rest are skipped. The order is the design, top to bottom:
+        #   hold          - a freshly changed direction is still settling;
+        #   wind down     - a direction this mode rules out is reduced to zero;
+        #   balance       - a running direction is followed, never abandoned;
+        #   start/report  - otherwise a direction starts, or the wait is shown.
+        # _start_or_report always returns True, so the run never falls off.
+        for gate_step in (
+            self._smart_hold,
+            self._wind_down_forbidden,
+            self._balance_running,
+            self._start_or_report,
+        ):
+            if await gate_step(ctx):
+                return
 
     def _adopt_device_direction(self, data: dict[str, Any]) -> None:
         """Take the device's running direction over the remembered one.
@@ -978,7 +1005,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             gate.allow_discharge, gate.allow_charge,
         )
 
-    async def _smart_hold(self, data: dict[str, Any], grid: float, gate: SmartGate) -> bool:
+    async def _smart_hold(self, ctx: SmartContext) -> bool:
         """Hold a freshly changed direction while it settles; True while holding.
 
         The settling period exists so a reading that still contains the old
@@ -987,7 +1014,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         the load disappearing, and every cycle spent holding is a cycle spent
         pushing power the wrong way across the meter.
         """
-        if self._hold > 0 and self._wrong_way(grid):
+        if self._hold > 0 and self._wrong_way(ctx.grid):
             self._hold = 0
 
         if self._hold > 0:
@@ -1003,8 +1030,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # while the hold ran, with the battery discharging 974 W and
             # nothing raising it. The trim loop closes that gap in seconds and
             # cannot, by construction, reverse the direction while doing so.
-            running = self._device_direction(data)
-            allowed = gate.allow_charge if running == "charge" else gate.allow_discharge
+            running = self._device_direction(ctx.data)
+            allowed = ctx.gate.allow_charge if running == "charge" else ctx.gate.allow_discharge
             if running != "none" and allowed and self._commanded > 0:
                 self.trim_state.direction = running
 
@@ -1019,7 +1046,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return True
         return False
 
-    async def _wind_down_forbidden(self, data: dict[str, Any], mode: str, gate: SmartGate) -> bool:
+    async def _wind_down_forbidden(self, ctx: SmartContext) -> bool:
         """Reduce a direction the mode rules out to zero; True when wound down.
 
         Adopting whatever the device was doing is what lets a running direction
@@ -1029,24 +1056,24 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         selected.
         """
         forbidden = (
-            (self._last_direction == "discharge" and not gate.allow_discharge)
-            or (self._last_direction == "charge" and not gate.allow_charge)
+            (self._last_direction == "discharge" and not ctx.gate.allow_discharge)
+            or (self._last_direction == "charge" and not ctx.gate.allow_charge)
         )
         if not forbidden:
             return False
-        await self._write_many(self._rest_limits(data), data)
+        await self._write_many(self._rest_limits(ctx.data), ctx.data)
         self._owns_limits = False
         released = self._last_direction
         self._last_direction = "none"
-        mode_allows = gate.mode_charge if released == "charge" else gate.mode_discharge
+        mode_allows = ctx.gate.mode_charge if released == "charge" else ctx.gate.mode_discharge
         reason = (
             f"{self._blocked(released)}, limits cleared" if mode_allows
-            else f"{released} is not allowed in {mode}, limits cleared"
+            else f"{released} is not allowed in {ctx.mode}, limits cleared"
         )
         self._set_state("released", reason, direction="none")
         return True
 
-    async def _balance_running(self, data: dict[str, Any], grid: float, own: float, idle: bool) -> bool:
+    async def _balance_running(self, ctx: SmartContext) -> bool:
         """Balance a direction that already runs; True when balanced.
 
         A direction that is already running keeps being balanced, whatever the
@@ -1067,20 +1094,18 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         into an exporting grid, 7 minutes charging 31-48 W from an importing
         one.
         """
-        running = self._device_direction(data)
-        quiet_discharge = idle and running == "discharge"
-        quiet_charge = idle and running == "charge"
-        if self._last_direction == "discharge" and (not idle or quiet_discharge):
-            await self._smart_step(data, Direction.DISCHARGE, grid=grid, own=own, idle=idle)
+        running = self._device_direction(ctx.data)
+        quiet_discharge = ctx.idle and running == "discharge"
+        quiet_charge = ctx.idle and running == "charge"
+        if self._last_direction == "discharge" and (not ctx.idle or quiet_discharge):
+            await self._smart_step(ctx.data, Direction.DISCHARGE, grid=ctx.grid, own=ctx.own, idle=ctx.idle)
             return True
-        if self._last_direction == "charge" and (not idle or quiet_charge):
-            await self._smart_step(data, Direction.CHARGE, grid=grid, own=own, idle=idle)
+        if self._last_direction == "charge" and (not ctx.idle or quiet_charge):
+            await self._smart_step(ctx.data, Direction.CHARGE, grid=ctx.grid, own=ctx.own, idle=ctx.idle)
             return True
         return False
 
-    async def _start_or_report(
-        self, data: dict[str, Any], mode: str, grid: float, own: float, idle: bool, gate: SmartGate
-    ) -> None:
+    async def _start_or_report(self, ctx: SmartContext) -> bool:
         """Start a direction once the demand has stood, or explain the wait.
 
         Idle means a direction change is safe, not that no direction is
@@ -1090,16 +1115,16 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         next cycle — 98 times in 100 minutes on live hardware. The device
         decides when a direction has ended, by reporting both limits at zero.
         """
-        if self._device_direction(data) == "none":
+        if self._device_direction(ctx.data) == "none":
             self._last_direction = "none"
 
         # PV export at the upper bound (v1.11.0): the pass is a persistent
         # condition (full, grid return on, panels producing), not a grid demand,
         # so it starts at once without the Start after clock. The floor in
         # _compute_target keeps the output at the reported solar.
-        if self.return_state.active and gate.allow_discharge:
-            await self._smart_step(data, Direction.DISCHARGE, grid=grid, own=own, idle=idle)
-            return
+        if self.return_state.active and ctx.gate.allow_discharge:
+            await self._smart_step(ctx.data, Direction.DISCHARGE, grid=ctx.grid, own=ctx.own, idle=ctx.idle)
+            return True
 
         # A direction starts only once the demand has stayed past its start
         # threshold for Start after seconds; after a stop of its own the
@@ -1108,15 +1133,15 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # boiling-water tap reheating at 2.2 kW for 9-10 s, every 7 to 30
         # minutes, is over before the battery delivers from stand-still (6-15 s).
         if await self._hold_start(
-            grid, mode, gate.start_discharge, gate.start_charge,
-            gate.allow_discharge, gate.allow_charge,
+            ctx.grid, ctx.mode, ctx.gate.start_discharge, ctx.gate.start_charge,
+            ctx.gate.allow_discharge, ctx.gate.allow_charge,
         ):
-            return
+            return True
 
-        if grid > gate.start_discharge and gate.allow_discharge:
-            await self._smart_step(data, Direction.DISCHARGE, grid=grid, own=own, idle=idle)
-        elif grid < gate.start_charge and gate.allow_charge:
-            await self._smart_step(data, Direction.CHARGE, grid=grid, own=own, idle=idle)
+        if ctx.grid > ctx.gate.start_discharge and ctx.gate.allow_discharge:
+            await self._smart_step(ctx.data, Direction.DISCHARGE, grid=ctx.grid, own=ctx.own, idle=ctx.idle)
+        elif ctx.grid < ctx.gate.start_charge and ctx.gate.allow_charge:
+            await self._smart_step(ctx.data, Direction.CHARGE, grid=ctx.grid, own=ctx.own, idle=ctx.idle)
         else:
             # Three different situations end up here and they are not the same
             # thing to read on a dashboard. The grid can be inside both start
@@ -1127,23 +1152,24 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # the one entity whose job is to explain why the battery is doing
             # what it does. Observed as "grid -137 W within thresholds" with a
             # 5 W start threshold, in smart_discharge_only.
-            if grid > gate.start_discharge and not gate.allow_discharge:
+            if ctx.grid > ctx.gate.start_discharge and not ctx.gate.allow_discharge:
                 reason = (
-                    f"grid {grid:.0f} W, {self._blocked('discharge')}" if gate.mode_discharge
-                    else f"grid {grid:.0f} W, discharging not allowed in {mode}"
+                    f"grid {ctx.grid:.0f} W, {self._blocked('discharge')}" if ctx.gate.mode_discharge
+                    else f"grid {ctx.grid:.0f} W, discharging not allowed in {ctx.mode}"
                 )
-            elif grid < gate.start_charge and not gate.allow_charge:
+            elif ctx.grid < ctx.gate.start_charge and not ctx.gate.allow_charge:
                 reason = (
-                    f"grid {grid:.0f} W, {self._blocked('charge')}" if gate.mode_charge
-                    else f"grid {grid:.0f} W, charging not allowed in {mode}"
+                    f"grid {ctx.grid:.0f} W, {self._blocked('charge')}" if ctx.gate.mode_charge
+                    else f"grid {ctx.grid:.0f} W, charging not allowed in {ctx.mode}"
                 )
             else:
-                reason = f"grid {grid:.0f} W within thresholds"
+                reason = f"grid {ctx.grid:.0f} W within thresholds"
             self._set_state(
                 "tracking",
                 reason,
                 direction=self._last_direction,
             )
+        return True
 
     # ── One battery steers on the grid ───────────────────────────────────
 

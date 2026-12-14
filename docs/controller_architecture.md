@@ -61,16 +61,29 @@ port.snapshot (flat dict, as of updated_at)
 3. Dispatch on the operation mode:
    `standby` → `manual` → `quick_charge/quick_discharge` → smart modes.
 
-The smart path (`_apply_smart`) is itself a fixed sequence of gates, each an
-early return:
+The smart path (`_apply_smart`) has two parts. A linear **preamble** reads the
+cycle and can return early twice (it has side effects the gates depend on):
 
 ```
-claim grid (_claim_grid) → fail-safe if no reading → adopt device direction →
-ensure smartMode=1 → build gate (_smart_gate) → note entry (_smart_enter) →
-hold after a change (_smart_hold) → wind down a forbidden direction
-(_wind_down_forbidden) → balance a running direction (_balance_running) →
-start or report the wait (_start_or_report)
+claim grid (_claim_grid) → stand aside or fail-safe if no reading →
+adopt device direction → ensure smartMode=1 → build gate (_smart_gate) →
+is idle (_is_idle) → note entry (_smart_enter)
 ```
+
+then an ordered **gate list** runs, and the first gate that returns `True` has
+handled the cycle:
+
+```
+_smart_hold          a freshly changed direction is still settling;
+_wind_down_forbidden a direction this mode rules out is reduced to zero;
+_balance_running     a running direction is followed, never abandoned;
+_start_or_report     otherwise a direction starts, or the wait is shown.
+```
+
+The gates share one `SmartContext` (the cycle's `data`, `mode`, `grid`, `own`,
+`idle`, `gate`), so each takes a single argument and the order is the list
+literal in `_apply_smart`. `_start_or_report` always returns `True`, so the run
+never falls off the end.
 
 ## The state: ten small machines, not seventy fields
 
