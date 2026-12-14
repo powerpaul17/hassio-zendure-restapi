@@ -551,13 +551,10 @@ RUN_FLOOR_W = 30
 # sends the panels back to the pack for its whole duration.
 PV_PASS_MIN_W = 50
 PV_PASS_STOP_W = 20
-# Past PV_PASS_SETTLE_S with the output open the cells are watched: two
-# reports in a row drawing more than PV_PASS_DRAIN_W mean the device serves
-# the limit from the pack after all. The pass then stands down for
-# PV_PASS_DRAIN_HOLD_S before it tries again.
-PV_PASS_SETTLE_S = 45
-PV_PASS_DRAIN_W = 20
-PV_PASS_DRAIN_HOLD_S = 300
+# The device enforces its own lower bound, so the pass is trusted to stay open
+# at the reported solar without watching the cells: the BMS refuses to draw
+# from the pack there anyway. The only reason the pass ends is the solar
+# falling below PV_PASS_STOP_W, or the battery leaving the lower bound.
 
 # ── PV export at the upper SOC bound (v1.11.0) ────────────────────────────
 # At the upper SOC bound the device closes charging, and a full battery with no

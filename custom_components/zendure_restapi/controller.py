@@ -229,13 +229,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     _full_latch = False
     _protecting = False
     # PV pass-through at the lower bound (v1.10.1): whether the output is open
-    # for the panels' sake, when it opened (the settle window runs from that
-    # moment), how many reports in a row drew from the pack, and until when a
-    # pass stands down after the pack answered.
+    # for the panels' sake and how much solar it is held at. Nothing here
+    # watches the pack: the device enforces its own lower bound.
     _passing = False
     _pass_since: datetime | None = None
-    _pass_drain = 0
-    _pass_hold_until: datetime | None = None
     _pass_watts = 0.0
     # PV export at the upper bound (v1.11.0): whether the output is held open
     # at the reported solar so a full battery's surplus exports to the grid.
@@ -1443,9 +1440,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return
 
         await self._write_direction(data, direction.ac_mode, target, key=direction.key)
-        if direction is Direction.DISCHARGE and target > 0 and self._passing and self._pass_since is None:
-            # The settle window runs from the moment the output carries power.
-            self._pass_since = dt_util.utcnow()
 
         if starting and await self._reverse_guard(data, direction.value):
             return

@@ -1,19 +1,17 @@
-"""PV pass-through at the lower SOC bound: hysteresis, ceiling and stand-down.
+"""PV pass-through at the lower SOC bound: hysteresis, ceiling and persistence.
 
 At the device's lower SOC bound the AC output closes, and with it the only path
 a battery's own DC PV has to the house. The controller keeps the discharge
 direction open instead and holds the limit at what the panels report. These
 tests pin the three properties that keep that from becoming a flapping output:
-the start/stop hysteresis, the ceiling at the reported solar, and the
-stand-down after the pack answered.
+the start/stop hysteresis, the ceiling at the reported solar, and that the pass
+stays open however the pack answers — the device enforces its own lower bound,
+so a pack draw is not a reason to stand the pass down.
 """
 
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
-
-from homeassistant.util import dt as dt_util
 
 from custom_components.zendure_restapi import const as K
 from custom_components.zendure_restapi import controller as C
@@ -98,38 +96,23 @@ def test_full_or_mid_battery_ignores_the_pass():
     assert c._passing is False
 
 
-def test_settle_window_ignores_an_early_pack_draw():
-    """Right after opening, the cells still charge; that is not a drain."""
+def test_a_pack_draw_does_not_stand_the_pass_down():
+    """The device enforces its own lower bound; a pack draw is no reason to close."""
     c = controller_with_pack()
     data = empty_battery(60, pack=500)
-    assert c._discharge_open(data) is True
-    c._pass_since = dt_util.utcnow() - timedelta(seconds=K.PV_PASS_SETTLE_S - 10)
-    assert c._discharge_open(data) is True
+    for _ in range(10):
+        assert c._discharge_open(data) is True
     assert c._passing is True
+    assert c._pass_watts == 60.0
 
 
-def test_pack_draw_during_the_pass_stands_it_down():
+def test_the_converter_draw_keeps_the_pass_open():
+    """The 19-24 W pack draw seen in the field is the converter, not a drain."""
     c = controller_with_pack()
-    data = empty_battery(60, pack=500)
-    assert c._discharge_open(data) is True
-    c._pass_since = dt_util.utcnow() - timedelta(seconds=K.PV_PASS_SETTLE_S + 1)
-
-    assert c._discharge_open(data) is True   # first report: still a transient
-    assert c._discharge_open(data) is False  # second in a row: the pack answers
-    assert c._passing is False
-    assert c._pass_hold_until is not None
-    hold = (c._pass_hold_until - dt_util.utcnow()).total_seconds()
-    assert K.PV_PASS_DRAIN_HOLD_S - 5 < hold <= K.PV_PASS_DRAIN_HOLD_S
-
-    # Even a strong sun does not reopen it during the stand-down.
-    assert c._discharge_open(empty_battery(400)) is False
-
-
-def test_stand_down_expires():
-    c = controller_with_pack()
-    c._pass_hold_until = dt_util.utcnow() - timedelta(seconds=1)
-    assert c._discharge_open(empty_battery(60)) is True
-    assert c._passing is True
+    for solar, pack in ((66, 19), (66, 24), (115, 24), (63, 69)):
+        data = empty_battery(solar, pack)
+        assert c._discharge_open(data) is True
+        assert c._passing is True
 
 
 def test_leaving_the_bound_clears_the_episode():
@@ -141,7 +124,6 @@ def test_leaving_the_bound_clears_the_episode():
     data["electricLevel"] = 20  # past minSoc + SOC_REARM_POINTS, so the latch clears
     assert c._discharge_open(data) is True
     assert c._passing is False
-    assert c._pass_since is None
 
 
 # ── _solar_watts ──────────────────────────────────────────────────────────

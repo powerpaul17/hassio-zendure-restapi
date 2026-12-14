@@ -20,10 +20,7 @@ from .const import (
     AC_MODE_CHARGE,
     REST_LIMITS,
     DEVICE_SELF_CHARGE_W,
-    PV_PASS_DRAIN_HOLD_S,
-    PV_PASS_DRAIN_W,
     PV_PASS_MIN_W,
-    PV_PASS_SETTLE_S,
     PV_PASS_STOP_W,
     SOC_REARM_POINTS,
     SOC_PROTECT_HARD_POINTS,
@@ -238,19 +235,18 @@ class ProtectionMixin:
         running one is only given up below PV_PASS_STOP_W. On a single
         threshold a solar reading hovering at it cleared the output on every
         dip, and each clear cost the start gate and sent the panels back to
-        the pack for its whole duration. Past PV_PASS_SETTLE_S with the output
-        open the cells are watched: two reports in a row drawing more than
-        PV_PASS_DRAIN_W mean the device serves the limit from the pack after
-        all, and the pass stands down for PV_PASS_DRAIN_HOLD_S.
+        the pack for its whole duration.
+
+        Nothing else may close the pass. The device enforces its own lower
+        bound: even if it is asked for more than the panels carry it refuses to
+        draw from the cells, so the pack is never drained by the pass. The
+        limit is capped at the reported solar in `_pass_cap`, and the converter's
+        own consumption is not a reason to stand the pass down.
         """
         _, empty = self._bounds(data)
         if not empty:
             self._end_pass()
             return True
-
-        now = dt_util.utcnow()
-        if self._pass_hold_until is not None and now < self._pass_hold_until:
-            return False
 
         solar = _solar_watts(data)
         threshold = PV_PASS_STOP_W if self._passing else PV_PASS_MIN_W
@@ -258,27 +254,8 @@ class ProtectionMixin:
             self._end_pass()
             return False
 
-        if self._passing and self._pass_since is not None:
-            settled = (now - self._pass_since).total_seconds() >= PV_PASS_SETTLE_S
-            if settled:
-                pack, _state = self._pack_power(data)
-                draining = isinstance(pack, (int, float)) and pack > PV_PASS_DRAIN_W
-                self._pass_drain = self._pass_drain + 1 if draining else 0
-                if self._pass_drain >= 2:
-                    # Two reports in a row: this device serves the limit from
-                    # the pack after all. The output closes and the pass
-                    # stands down for a while before it tries again.
-                    self._end_pass()
-                    self._pass_hold_until = now + timedelta(seconds=PV_PASS_DRAIN_HOLD_S)
-                    return False
-
         self._passing = True
         self._pass_watts = solar
-        if self._pass_since is None and self._output_open(data):
-            # A pass can begin while the direction is already running (a load
-            # kept the limit open); the settle window starts with the power,
-            # not with the gate.
-            self._pass_since = now
         return True
 
     def _pass_cap(self, data: dict[str, Any], cap: int) -> int:
@@ -295,10 +272,8 @@ class ProtectionMixin:
         return int(min(cap, _solar_watts(data)))
 
     def _end_pass(self) -> None:
-        """End a pass-through episode; a stand-down already set still holds."""
+        """End a pass-through episode."""
         self._passing = False
-        self._pass_since = None
-        self._pass_drain = 0
         self._pass_watts = 0.0
 
     def _passing_reason(self) -> str:
@@ -384,10 +359,6 @@ class ProtectionMixin:
         """End an export episode."""
         self._returning = False
         self._return_watts = 0.0
-
-    def _output_open(self, data: dict[str, Any]) -> bool:
-        """Whether the discharge output carries a limit right now."""
-        return (_as_int(data.get("outputLimit")) or 0) > 0
 
     def _bounds(self, data: dict[str, Any]) -> tuple[bool, bool]:
         """(full, empty) as this battery must respect them."""
