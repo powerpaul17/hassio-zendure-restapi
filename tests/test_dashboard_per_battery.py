@@ -8,6 +8,8 @@ follows, and only a title the integration gave it, not one the user chose.
 """
 
 import asyncio
+import json
+import re
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -143,6 +145,62 @@ def test_the_dashboard_is_made_at_its_address(monkeypatch):
     assert asyncio.run(run()) == D.CREATED
     assert made[0]["url_path"] == "zendure-restapi"
     assert made[0]["title"] == "Zendure RestAPI"
+
+
+def test_the_controller_reaches_the_dashboard(monkeypatch):
+    """`dashboard_args` hands `controller` over; taking it is what broke v1.10.0.
+
+    The split of v1.10.0 put the regulation on its own device and gave
+    build_config a `controller` prefix, but `async_create_dashboard` never
+    learned the keyword. `_async_dashboard` unpacks `**dashboard_args(...)`
+    into it, so every attempt raised TypeError before anything was written:
+    the dashboard was not made at all, and nothing said why.
+    """
+    saved = {}
+
+    class Existing:
+        async def async_save(self, config):
+            saved["config"] = config
+
+    class Dashboards(dict):
+        pass
+
+    monkeypatch.setattr(D, "_dashboards", lambda hass: Dashboards({"zendure-restapi": Existing()}))
+    monkeypatch.setattr(D, "_custom_cards", lambda hass: _done(set()))
+    hass = MagicMock()
+    hass.async_add_executor_job = lambda fn: _done(fn())
+
+    # The registry holds the regulation's entities; only then does a card stay.
+    template = json.loads(D.TEMPLATE.read_text(encoding="utf-8"))
+    known = set(re.findall(r'"((?:sensor|select|switch|number|binary_sensor)\.[a-z0-9_]+)"',
+                           json.dumps(template)))
+
+    async def run():
+        return await D.async_create_dashboard(
+            hass, known=known, battery=D.TEMPLATE_BATTERY,
+            controller=D.TEMPLATE_CONTROLLER, meter=None, external=False,
+            ceiling=3000, replace=True,
+        )
+
+    assert asyncio.run(run()) == D.REPLACED
+    text = json.dumps(saved["config"])
+    assert f".{D.TEMPLATE_CONTROLLER}" in text, "the regulation's own entities are in the dashboard"
+    assert "Controller settings" in text
+
+
+def test_every_keyword_of_dashboard_args_is_taken(monkeypatch):
+    """The signature covers what the caller unpacks; a missing one is a TypeError."""
+    import inspect
+
+    args = {
+        "known": set(), "battery": "b_", "controller": "c_", "meter": None,
+        "external": False, "ceiling": 3000, "price": None, "external_ids": {},
+        "solar_power": None, "solar_energy": None, "own_pv": False, "grid": None,
+    }
+    accepted = set(inspect.signature(D.async_create_dashboard).parameters)
+    accepted |= {"replace", "url", "title"}
+    assert set(args) <= accepted, f"not taken: {sorted(set(args) - accepted)}"
+
 
 
 async def _done(value):

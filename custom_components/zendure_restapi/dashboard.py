@@ -454,6 +454,7 @@ async def async_create_dashboard(
     *,
     known: set[str],
     battery: str,
+    controller: str | None = None,
     meter: str | None,
     external: bool,
     ceiling: int,
@@ -487,7 +488,8 @@ async def async_create_dashboard(
             return FAILED
         template = await hass.async_add_executor_job(_load_template)
         config = build_config(
-            template, known=known, battery=battery, meter=meter,
+            template, known=known, battery=battery, controller=controller,
+            meter=meter,
             external=external, ceiling=ceiling, price=price,
             custom_cards=await _custom_cards(hass),
             card_naming=CARD_NAMING,

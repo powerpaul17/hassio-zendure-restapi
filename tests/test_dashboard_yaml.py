@@ -39,3 +39,24 @@ def test_the_yaml_carries_the_version_of_the_manifest():
     script = load_script()
     version = json.loads(script.MANIFEST.read_text(encoding="utf-8"))["version"]
     assert f"# ZENDURE RESTAPI DASHBOARD - v{version}\n" in script.YAML_FILE.read_text(encoding="utf-8")
+
+
+def test_the_sample_carries_the_regulation_of_the_battery():
+    """Both callers pass the controller prefix, or its cards silently go.
+
+    `build_config` falls back to the battery's prefix when `controller` is not
+    given (v1.10.0). The regulation's ids then look like the battery's, and
+    `present()`, which keeps a card only when its entity is in the registry,
+    drops every one of them: the sample lost the whole Operation mode and
+    Controller settings sections, and so did every dashboard the integration
+    made for itself, because `async_create_dashboard` was reached through
+    `**dashboard_args(...)` and did not take the keyword at all.
+    """
+    script = load_script()
+    text = script.YAML_FILE.read_text(encoding="utf-8")
+    assert "zendure_regulation_" in text, "the regulation's entities are in the sample"
+    for heading in ("Operation mode", "Controller settings"):
+        assert f"heading: {heading}" in text, heading
+    # The battery's prefix must not have swallowed the regulation's ids.
+    assert f"number.{D.TEMPLATE_BATTERY}charge_buffer" not in text
+

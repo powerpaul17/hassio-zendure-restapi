@@ -101,6 +101,7 @@ def build() -> dict[str, Any]:
         template,
         known=known,
         battery=D.TEMPLATE_BATTERY,
+        controller=D.TEMPLATE_CONTROLLER,
         meter=D.TEMPLATE_P1,
         external=True,
         ceiling=D.TEMPLATE_CEILING,
