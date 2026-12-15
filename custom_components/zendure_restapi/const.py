@@ -358,11 +358,42 @@ RETIRED_BATTERY_ENTITIES: tuple[tuple[str, str], ...] = (
 # diagnostics download as telegram_age_s.
 RETIRED_EXTERNAL_ENTITIES: tuple[tuple[str, str], ...] = (("sensor", "telegram_age"),)
 
+# Price Control entities an earlier version made (v1.11.0). Net metering, the
+# fixed import and export price and the sunrise/sunset modes were settings of a
+# Fixed tariff decision, all withdrawn in v1.11.0; their entities were left
+# behind, and the list that retired the one before them went with them. A price
+# entity's unique id is `<entry.entry_id>_<key>`, not the battery's identity, so
+# these are removed per Price Control entry rather than alongside the battery.
+RETIRED_PRICE_ENTITIES: tuple[tuple[str, str], ...] = (
+    ("switch", "net_metering"),
+    ("number", "fixed_import_price"),
+    ("number", "fixed_export_price"),
+    ("number", "sunrise_offset"),
+    ("number", "sunset_offset"),
+    ("select", "sunrise_mode"),
+    ("select", "sunset_mode"),
+    # v1.6.0; replaced by In-between mode in v1.6.1.
+    ("select", "net_metering_mode"),
+)
+
 # Settings an earlier version stored and this one no longer reads (v1.11.0).
 # Their entities are retired above; these keys are dropped from an entry's
 # options at setup, so they stop appearing in the options form and in the
 # diagnostics download that carries the options.
 RETIRED_SETTING_KEYS: tuple[str, ...] = ("min_charge_power", "min_discharge_power")
+
+# The settings of the withdrawn Fixed tariff and Net metering, in the Price
+# Control entry rather than a battery's (v1.11.0): a switch, two prices, two
+# offsets and the two mode selects of the day.
+RETIRED_PRICE_SETTING_KEYS: tuple[str, ...] = (
+    "net_metering",
+    "fixed_import_price",
+    "fixed_export_price",
+    "sunrise_offset",
+    "sunset_offset",
+    "sunrise_mode",
+    "sunset_mode",
+)
 
 # ── Price control: the day plan (v1.6.0) ─────────────────────────────────
 # A second way to decide, next to a cheap and an expensive price: a plan over

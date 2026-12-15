@@ -93,6 +93,8 @@ from .const import (
     CONF_SOURCE_ENTITY,
     RETIRED_BATTERY_ENTITIES,
     RETIRED_EXTERNAL_ENTITIES,
+    RETIRED_PRICE_ENTITIES,
+    RETIRED_PRICE_SETTING_KEYS,
     RETIRED_SETTING_KEYS,
     DEVICE_OPTION_KEYS,
     CONF_INVERT,
@@ -302,6 +304,11 @@ async def _async_setup_price(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, entry, ZendureSettings(hass, entry), runtime["settings"], battery_id
     )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = price
+    # A Price Control made under v1.8.x may still hold the Fixed tariff's
+    # settings and their entities (v1.11.0). A price entity's unique id is this
+    # entry's id, so it is retired here rather than with the battery's.
+    _prune_options(hass, entry, RETIRED_PRICE_SETTING_KEYS)
+    _remove_retired(hass, entry.entry_id, RETIRED_PRICE_ENTITIES)
     await hass.config_entries.async_forward_entry_setups(entry, PRICE_PLATFORMS)
 
     # The listener first: on a reload Home Assistant is already running, so

@@ -1,15 +1,19 @@
-"""The minimum powers were withdrawn in v1.11.0.
+"""Settings and entities a release withdrew, and what takes them away (v1.11.0).
 
-`Min charge power` and `Min discharge power` raised the limit above what the
-meter asked for, in every smart mode. What they were for — keeping the converter
-out of the band where it mostly feeds itself — is done by the stop limits that
-arrived later, and a price layer that wants a particular power uses
-`quick_charge` at the maximum. So both are gone, silently: a stored value stops
-having any effect, its entity leaves the registry, and the key leaves the
-entry's options.
+Two removals share this file because they share the mechanism.
 
-These tests pin the three halves of that: nothing reads the setting any more,
-the entities are retired, and the stored keys are dropped once.
+**The minimum powers.** `Min charge power` and `Min discharge power` raised the
+limit above what the meter asked for, in every smart mode. What they were for —
+keeping the converter out of the band where it mostly feeds itself — is done by
+the stop limits that arrived later, and a price layer that wants a particular
+power uses `quick_charge` at the maximum. Both are gone, silently: a stored
+value stops having any effect, its entity leaves the registry, and the key
+leaves the entry's options.
+
+**Net metering and the fixed tariff.** Removed in v1.11.0 as settings, but their
+entities and their stored options were left behind, in the Price Control entry
+rather than the battery's. Same three halves, different entry, and a unique id
+built from the entry id instead of the battery's serial.
 """
 
 import asyncio
@@ -18,7 +22,12 @@ from unittest.mock import AsyncMock, MagicMock
 import custom_components.zendure_restapi as I
 from custom_components.zendure_restapi import controller as C
 from custom_components.zendure_restapi import const as K
-from custom_components.zendure_restapi.const import RETIRED_BATTERY_ENTITIES, RETIRED_SETTING_KEYS
+from custom_components.zendure_restapi.const import (
+    RETIRED_BATTERY_ENTITIES,
+    RETIRED_PRICE_ENTITIES,
+    RETIRED_PRICE_SETTING_KEYS,
+    RETIRED_SETTING_KEYS,
+)
 from custom_components.zendure_restapi.control_util import Direction
 
 from .helpers import make_controller
@@ -180,3 +189,95 @@ def test_only_the_withdrawn_keys_are_pruned():
 
     written = hass.config_entries.async_update_entry.call_args.kwargs["options"]
     assert written == {"mode_threshold": 40}
+
+
+# ── The withdrawn Fixed tariff and Net metering (v1.11.0) ────────────────
+
+def test_the_fixed_tariff_entities_are_retired():
+    """Every entity of the withdrawn decision, and nothing that still exists."""
+    retired = set(RETIRED_PRICE_ENTITIES)
+    assert retired == {
+        ("switch", "net_metering"),
+        ("number", "fixed_import_price"),
+        ("number", "fixed_export_price"),
+        ("number", "sunrise_offset"),
+        ("number", "sunset_offset"),
+        ("select", "sunrise_mode"),
+        ("select", "sunset_mode"),
+        ("select", "net_metering_mode"),
+    }
+
+
+def test_no_retired_entity_is_still_provided():
+    """Retiring something that is still made would delete a live entity."""
+    from custom_components.zendure_restapi.price_entities import (
+        PRICE_NUMBERS,
+        PRICE_SELECTS,
+        PRICE_SWITCHES,
+    )
+
+    live = {("switch", d.key) for d, _ in PRICE_SWITCHES}
+    live |= {("number", d.key) for d, _ in PRICE_NUMBERS}
+    live |= {("select", d.key) for d, _ in PRICE_SELECTS}
+    assert live & set(RETIRED_PRICE_ENTITIES) == set()
+
+
+def test_the_fixed_tariff_settings_are_pruned_from_a_price_control():
+    hass, entry = _hass_and_entry(
+        {
+            "net_metering": True,
+            "fixed_import_price": 0.25,
+            "fixed_export_price": 0.01,
+            "sunrise_mode": "smart_charge_only",
+            "sunset_mode": "smart_matching",
+            "sunrise_offset": 60,
+            "sunset_offset": -30,
+            "price_cheap": 0.2,
+        }
+    )
+
+    I._prune_options(hass, entry, RETIRED_PRICE_SETTING_KEYS)
+
+    written = hass.config_entries.async_update_entry.call_args.kwargs["options"]
+    assert written == {"price_cheap": 0.2}, "the settings that remain stay untouched"
+
+
+def test_a_price_control_without_them_is_not_written():
+    hass, entry = _hass_and_entry({"price_cheap": 0.2, "price_decision": "day_plan"})
+
+    I._prune_options(hass, entry, RETIRED_PRICE_SETTING_KEYS)
+
+    hass.config_entries.async_update_entry.assert_not_called()
+
+
+def test_the_price_entities_are_found_by_the_entry_id():
+    """A price entity's unique id is `<entry.entry_id>_<key>`, not the serial.
+
+    `_async_setup_price` passes the entry id for that reason; passing the
+    battery's identity here would look up ids that never existed and retire
+    nothing.
+    """
+    from homeassistant.helpers import entity_registry as er
+
+    registry = MagicMock()
+    removed: list[str] = []
+    existing = {
+        "priceentry1_net_metering": "switch.price_control_net_metering",
+        "priceentry1_sunrise_mode": "select.price_control_sunrise_mode",
+    }
+    registry.async_get_entity_id.side_effect = (
+        lambda platform, domain, unique_id: existing.get(unique_id)
+    )
+    registry.async_remove.side_effect = removed.append
+
+    original = er.async_get
+    er.async_get = MagicMock(return_value=registry)
+    try:
+        I._remove_retired(MagicMock(), "priceentry1", RETIRED_PRICE_ENTITIES)
+    finally:
+        er.async_get = original
+
+    assert sorted(removed) == [
+        "select.price_control_sunrise_mode",
+        "switch.price_control_net_metering",
+    ]
