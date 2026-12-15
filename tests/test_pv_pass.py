@@ -148,8 +148,6 @@ class Settings:
             C.OPT_START_CHARGE_AT: 5,
             C.OPT_DISCHARGE_BUFFER: 5,
             C.OPT_CHARGE_BUFFER: 5,
-            C.OPT_MIN_DISCHARGE_POWER: 0,
-            C.OPT_MIN_CHARGE_POWER: 0,
             C.OPT_MODE_THRESHOLD: 40,
             C.OPT_STOP_AFTER: 0,
             C.OPT_START_AFTER: 0,

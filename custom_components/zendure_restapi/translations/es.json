@@ -133,7 +133,7 @@
         "data_description": {
           "solar_power_entity": "Un enchufe inteligente en un microinversor o un segundo inversor. Las series PV del panel lo muestran: en lugar del PV propio de la batería si no se usa, junto a él en otro caso. El control no lo necesita, el contador de red ya ve esta potencia.",
           "solar_energy_entity": "Su contador de kWh, para los totales diarios de la pestaña History.",
-          "reset_settings": "Márgenes, umbrales, tiempos de espera, potencias mínimas e intensidad de corrección vuelven a sus valores predeterminados (véase la documentación). Operation mode, potencia de carga y descarga máx., protección de SOC, el medidor y Price Control se quedan como están. En un clúster rigen los ajustes del grupo."
+          "reset_settings": "Márgenes, umbrales, tiempos de espera e intensidad de corrección vuelven a sus valores predeterminados (véase la documentación). Operation mode, potencia de carga y descarga máx., protección de SOC, el medidor y Price Control se quedan como están. En un clúster rigen los ajustes del grupo."
         }
       },
       "external": {
@@ -770,12 +770,6 @@
       },
       "max_discharge_power": {
         "name": "Potencia de descarga máx."
-      },
-      "min_charge_power": {
-        "name": "Potencia de carga mín."
-      },
-      "min_discharge_power": {
-        "name": "Potencia de descarga mín."
       },
       "min_soc": {
         "name": "Límite SOC inferior"

@@ -146,8 +146,6 @@ def _smart_step_controller(monkeypatch, **settings):
     c.settings = FakeSettings({
         C.OPT_CHARGE_BUFFER: 0,
         C.OPT_DISCHARGE_BUFFER: 0,
-        C.OPT_MIN_CHARGE_POWER: 0,
-        C.OPT_MIN_DISCHARGE_POWER: 0,
         **settings,
     })
     monkeypatch.setattr(c, "_limit_cap", lambda data, charging: 3000)
@@ -173,13 +171,19 @@ def test_compute_target_returns_none_when_the_stop_rule_ends_it(monkeypatch):
     assert run(c._compute_target({}, direction=Direction.DISCHARGE, grid=0, own=0, starting=False)) is None
 
 
-def test_compute_target_raises_the_floor(monkeypatch):
-    c = _smart_step_controller(monkeypatch, **{C.OPT_MIN_CHARGE_POWER: 200})
+def test_compute_target_is_what_the_meter_asks(monkeypatch):
+    """No floor: the target is the correction, and nothing raises it (v1.11.0).
+
+    Balancing, a 50 W surplus charges 50 W and nothing more. Until v1.11.0 a
+    *Min charge power* of 200 W made this 200 W, buying the difference from
+    the grid.
+    """
+    c = _smart_step_controller(monkeypatch)
     data = {"inputLimit": 0, "outputLimit": 0}
 
     target, current_val = run(c._compute_target(data, direction=Direction.CHARGE, grid=-50, own=0, starting=False))
 
-    assert target == 200, "a floor raises the target above what the meter asks"
+    assert target == 50, "the target follows the meter, with no minimum below it"
 
 
 # ── _book_step ─────────────────────────────────────────────────────────────
@@ -203,8 +207,7 @@ def test_book_step_records_a_start(monkeypatch):
 
 def test_trim_target_moves_the_limit_against_the_meter(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
-    c.settings = FakeSettings({C.OPT_CHARGE_BUFFER: 0, C.OPT_DISCHARGE_BUFFER: 0,
-                               C.OPT_MIN_CHARGE_POWER: 0, C.OPT_MIN_DISCHARGE_POWER: 0})
+    c.settings = FakeSettings({C.OPT_CHARGE_BUFFER: 0, C.OPT_DISCHARGE_BUFFER: 0})
     monkeypatch.setattr(c, "_trim_factor", lambda: 0.5)
     monkeypatch.setattr(c, "_limit_cap", lambda data, charging: 3000)
     monkeypatch.setattr(c, "_hold_raise", lambda current, target, grid: target)

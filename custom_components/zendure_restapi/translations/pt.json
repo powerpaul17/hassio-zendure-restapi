@@ -133,7 +133,7 @@
         "data_description": {
           "solar_power_entity": "Uma tomada inteligente num microinversor ou um segundo inversor. As séries PV do painel mostram-no: em vez do PV da própria bateria se não estiver em uso, ao lado caso contrário. O controlo não precisa dele, o contador de rede já vê esta potência.",
           "solar_energy_entity": "O seu contador de kWh, para os totais diários do separador History.",
-          "reset_settings": "Margens, limiares, tempos de espera, potências mínimas e intensidade de correção voltam aos valores predefinidos (ver a documentação). Operation mode, potência de carga e descarga máx., proteção de SOC, o contador e o Price Control ficam como estão. Num cluster aplicam-se as definições do grupo."
+          "reset_settings": "Margens, limiares, tempos de espera e intensidade de correção voltam aos valores predefinidos (ver a documentação). Operation mode, potência de carga e descarga máx., proteção de SOC, o contador e o Price Control ficam como estão. Num cluster aplicam-se as definições do grupo."
         }
       },
       "external": {
@@ -770,12 +770,6 @@
       },
       "max_discharge_power": {
         "name": "Potência de descarga máx."
-      },
-      "min_charge_power": {
-        "name": "Potência de carga mín."
-      },
-      "min_discharge_power": {
-        "name": "Potência de descarga mín."
       },
       "min_soc": {
         "name": "Limite SOC inferior"

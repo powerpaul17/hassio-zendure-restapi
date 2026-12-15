@@ -93,6 +93,7 @@ from .const import (
     CONF_SOURCE_ENTITY,
     RETIRED_BATTERY_ENTITIES,
     RETIRED_EXTERNAL_ENTITIES,
+    RETIRED_SETTING_KEYS,
     DEVICE_OPTION_KEYS,
     CONF_INVERT,
     CONF_METER_PLAN,
@@ -264,6 +265,7 @@ async def _async_setup_controller(hass: HomeAssistant, entry: ConfigEntry) -> bo
         raise ConfigEntryNotReady("the battery this regulation steers is not set up yet")
 
     settings = ZendureSettings(hass, entry)
+    _prune_options(hass, entry, RETIRED_SETTING_KEYS)
     view = SettingsView(settings)
     controller = ZendureController(LocalBatteryPort(coordinator), view)
     store[f"{device_id}{RUNTIME_SUFFIX}"] = {
@@ -469,6 +471,22 @@ def _remove_battery_leftovers(hass: HomeAssistant, entry: ConfigEntry) -> None:
     for entity_id in battery_leftovers(er.async_entries_for_config_entry(registry, entry.entry_id), live):
         registry.async_remove(entity_id)
         _LOGGER.info("Removed %s: %s is a meter, not a battery", entity_id, entry.title)
+
+
+def _prune_options(hass: HomeAssistant, entry: ConfigEntry, keys: tuple[str, ...]) -> None:
+    """Drop settings a version no longer has from an entry's options (v1.11.0).
+
+    A key that is not read any more is not gone yet: the options form merges
+    entry.options back on every save, so it survives forever, and the
+    diagnostics download carries it. Removing the two minimum powers (v1.11.0)
+    is where this became worth doing.
+    """
+    stale = [key for key in keys if key in entry.options]
+    if not stale:
+        return
+    options = {k: v for k, v in entry.options.items() if k not in keys}
+    hass.config_entries.async_update_entry(entry, options=options)
+    _LOGGER.info("Dropped settings that no longer exist: %s", ", ".join(stale))
 
 
 def _migrate_external_options(hass: HomeAssistant, entry: ConfigEntry) -> None:

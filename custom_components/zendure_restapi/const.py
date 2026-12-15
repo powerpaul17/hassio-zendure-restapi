@@ -234,8 +234,6 @@ OPT_RAISE_AFTER = "raise_after"
 OPT_DIRECTION_DELAY = "direction_change_delay"
 OPT_MODE_THRESHOLD = "mode_threshold"
 OPT_TRIM_THRESHOLD = "trim_threshold"
-OPT_MIN_CHARGE_POWER = "min_charge_power"
-OPT_MIN_DISCHARGE_POWER = "min_discharge_power"
 OPT_CHARGE_BUFFER = "charge_buffer"
 OPT_DISCHARGE_BUFFER = "discharge_buffer"
 # SOC protection (v1.7.6: a choice, until v1.7.5 a switch on or off):
@@ -347,14 +345,24 @@ SIGNAL_PRICE_CHANGED = f"{DOMAIN}_price_changed_{{}}"
 # (v1.6.6).
 # SOC protection was a switch until v1.7.5; since v1.7.6 a select with the
 # same key (select.…_soc_protection).
+# The minimum powers were withdrawn in v1.11.0: the stop limits cover the same
+# ground, and a floor only raised a limit the meter had already asked for.
 RETIRED_BATTERY_ENTITIES: tuple[tuple[str, str], ...] = (
     ("sensor", "grid_power_in_control"),
     ("switch", "soc_protection"),
+    ("number", "min_charge_power"),
+    ("number", "min_discharge_power"),
 )
 # "Telegram age" of an external meter wrote a row with every telegram, a figure
 # the timestamp of each power reading already holds (v1.6.7). Still in the
 # diagnostics download as telegram_age_s.
 RETIRED_EXTERNAL_ENTITIES: tuple[tuple[str, str], ...] = (("sensor", "telegram_age"),)
+
+# Settings an earlier version stored and this one no longer reads (v1.11.0).
+# Their entities are retired above; these keys are dropped from an entry's
+# options at setup, so they stop appearing in the options form and in the
+# diagnostics download that carries the options.
+RETIRED_SETTING_KEYS: tuple[str, ...] = ("min_charge_power", "min_discharge_power")
 
 # ── Price control: the day plan (v1.6.0) ─────────────────────────────────
 # A second way to decide, next to a cheap and an expensive price: a plan over
@@ -460,8 +468,6 @@ DEFAULTS = {
     # have passed on its own.
     OPT_MODE_THRESHOLD: 10,             # W, adjustments only
     OPT_TRIM_THRESHOLD: 40,             # W, adjustments only
-    OPT_MIN_CHARGE_POWER: 0,            # floor in every smart mode, 0 = off
-    OPT_MIN_DISCHARGE_POWER: 0,         # floor in every smart mode, 0 = off
     OPT_CHARGE_BUFFER: 5,               # W of import to aim for while charging
     OPT_DISCHARGE_BUFFER: 5,            # W of import to aim for while discharging
     OPT_SOC_PROTECTION: SOC_PROTECT_DIRECT,
@@ -501,7 +507,7 @@ DEFAULTS = {
 BATTERY_RESET_KEYS = (
     OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER, OPT_START_CHARGE_AT, OPT_START_DISCHARGE_AT,
     OPT_STOP_CHARGE_BELOW, OPT_STOP_DISCHARGE_BELOW, OPT_STOP_AFTER, OPT_START_AFTER,
-    OPT_RAISE_AFTER, OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER, OPT_MODE_THRESHOLD, OPT_TRIM_THRESHOLD,
+    OPT_RAISE_AFTER, OPT_MODE_THRESHOLD, OPT_TRIM_THRESHOLD,
     OPT_TRIM_FACTOR, OPT_DIRECTION_DELAY,
 )
 

@@ -99,8 +99,6 @@ from .const import (
     OPT_DISCHARGE_BUFFER,
     OPT_DIRECTION_DELAY,
     OPT_MANUAL_POWER,
-    OPT_MIN_CHARGE_POWER,
-    OPT_MIN_DISCHARGE_POWER,
     OPT_MAX_CHARGE_POWER,
     OPT_MAX_DISCHARGE_POWER,
     OPT_METER_SOURCE,
@@ -1443,15 +1441,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return None
 
         target = int(_clamp(raw, 0, cap))
-
-        # A floor may raise the target above what the meter asks for, in every
-        # smart mode. Note what that means for smart_matching: with a discharge
-        # floor of 200 W and a 90 W house, the battery supplies 200 W and the
-        # remainder goes to the grid. Zero-on-the-meter therefore only holds
-        # while both floors are at 0, which is the default.
-        floor = self.settings.get_int(direction.pick(OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
-        if floor > 0 and target < floor:
-            target = int(min(floor, cap))
 
         # PV export at the upper bound (v1.11.0): the output is never asked for
         # less than the panels carry, or the device throttles the MPPTs and

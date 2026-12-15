@@ -133,7 +133,7 @@
         "data_description": {
           "solar_power_entity": "Chytrá zásuvka na mikroměniči nebo druhý měnič. Řady PV na nástěnce ji ukazují: místo vlastního PV baterie, pokud se nepoužívá, jinak vedle něj. Řízení ji nepotřebuje, síťový elektroměr tento výkon už vidí.",
           "solar_energy_entity": "Její počítadlo kWh, pro denní součty na kartě History.",
-          "reset_settings": "Rezervy, prahy, čekací doby, minimální výkony a síla korekce se vrátí na výchozí hodnoty (viz dokumentace). Operation mode, Max. nabíjecí a vybíjecí výkon, ochrana SOC, měřič a Price Control zůstávají beze změny. V clusteru platí nastavení skupiny."
+          "reset_settings": "Rezervy, prahy, čekací doby a síla korekce se vrátí na výchozí hodnoty (viz dokumentace). Operation mode, Max. nabíjecí a vybíjecí výkon, ochrana SOC, měřič a Price Control zůstávají beze změny. V clusteru platí nastavení skupiny."
         }
       },
       "external": {
@@ -770,12 +770,6 @@
       },
       "max_discharge_power": {
         "name": "Max. vybíjecí výkon"
-      },
-      "min_charge_power": {
-        "name": "Min. nabíjecí výkon"
-      },
-      "min_discharge_power": {
-        "name": "Min. vybíjecí výkon"
       },
       "min_soc": {
         "name": "Dolní mez SOC"

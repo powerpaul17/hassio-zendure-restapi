@@ -27,8 +27,6 @@ from .const import (
     CONTROL_MIN_STEP,
     OPT_CHARGE_BUFFER,
     OPT_DISCHARGE_BUFFER,
-    OPT_MIN_CHARGE_POWER,
-    OPT_MIN_DISCHARGE_POWER,
     OPT_MODE_THRESHOLD,
     OPT_TRIM_THRESHOLD,
     OPT_TRIM_FACTOR,
@@ -233,12 +231,6 @@ class TrimMixin:
             self._limit_cap(data, direction),
         ))
 
-        # The floor keeps the direction alive at at least this much, and blocks
-        # the hand-back at zero: letting the trim loop release a limit the
-        # setting demands would only have the mode loop restore it next poll.
-        floor = self.settings.get_int(direction.pick(OPT_MIN_CHARGE_POWER, OPT_MIN_DISCHARGE_POWER))
-        if floor > 0 and target < floor:
-            target = int(min(floor, self._limit_cap(data, direction)))
         # The trim loop does not end a direction either (v1.7.5): ending is
         # the mode loop's, after two cycles in a row with nothing to do, or the
         # stop rule's. Seen after short peaks: a trim step on a lagging reading

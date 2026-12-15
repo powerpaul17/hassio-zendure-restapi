@@ -133,7 +133,7 @@
         "data_description": {
           "solar_power_entity": "A smart plug on a micro inverter or a second inverter. The dashboard's PV series show it: instead of the battery's own PV when that is not in use, beside it otherwise. Control does not need it, the grid meter already sees this power.",
           "solar_energy_entity": "Its kWh counter, for the daily totals on the History tab.",
-          "reset_settings": "Buffers, thresholds, waiting times, minimum powers and trim strength back to their defaults (see the documentation). Operation mode, Max charge power and Max discharge power, SOC protection, the meter and Price Control stay as they are."
+          "reset_settings": "Buffers, thresholds, waiting times and trim strength back to their defaults (see the documentation). Operation mode, Max charge power and Max discharge power, SOC protection, the meter and Price Control stay as they are."
         }
       },
       "external": {
@@ -770,12 +770,6 @@
       },
       "max_discharge_power": {
         "name": "Max discharge power"
-      },
-      "min_charge_power": {
-        "name": "Min charge power"
-      },
-      "min_discharge_power": {
-        "name": "Min discharge power"
       },
       "min_soc": {
         "name": "Lower SOC limit"

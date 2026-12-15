@@ -838,8 +838,8 @@ That is also what keeps the `writer` column in the trace meaningful: outside tha
 ### The smart control loop
 
 ```
-charging:    target = clamp( (-grid - battery + charge_buffer)    * factor , floor , max )
-discharging: target = clamp( ( grid + battery - discharge_buffer) * factor , floor , max )
+charging:    target = clamp( (-grid - battery + charge_buffer)    * factor , 0 , max )
+discharging: target = clamp( ( grid + battery - discharge_buffer) * factor , 0 , max )
 ```
 
 Four details carry out the actual control.
@@ -876,24 +876,16 @@ Keep each start threshold further from zero than its buffer, or the direction ne
 | `Mode threshold` | 10 W | a write of the mode loop smaller than this |
 | `Trim threshold` | 40 W, or twice the meter's noise | a write of the trim loop smaller than this ([the threshold](#one-rule-never-order-the-same-watts-twice)) |
 
-### Minimum power
-
-`Min charge power` and `Min discharge power` raise the target above what the meter asks for, in every smart mode. Both default to 0, which disables the floor.
-
-With a 150 W charge floor and 100 W of surplus, the device charges 150 W: 100 from the surplus, 50 purchased from the grid. That is the purpose — the energy is cheap now and more valuable later. Note that zero-on-the-meter only holds while both floors are at 0.
-
-The two directions are not symmetric in value. Overcharging is compared against the future import tariff, the full retail price; overdischarging exports at the [export price](#net-metering-and-the-export-price). Setting the charge floor is usually worthwhile, setting the discharge floor rarely is.
-
 ### Stopping at low demand
 
 Why it waits on both sides, and how it avoids hunting after short peaks, is worked out below with the three approaches — always on, hysteresis, and a timer on both sides — and their pictures.
 
 `Stop charging below` and `Stop discharging below` (W, 0 to 500, default 50, 0 = off) and `Stop after` (s, 0 to 600, default 30) stop a running direction whose demand stays under its limit for that many seconds; `Start after` (s, 0 to 600, default 30, 0 = at once) lets a direction start only once the demand has stayed past its start threshold for that many seconds (v1.7.4). Without them a direction that has started keeps running at whatever the house asks, down to a few watts, until the flow changes direction; that is how most battery controls for Home Assistant work.
 
-- **Demand** is the target before the maximum and the floor: what the battery needs to keep the grid at zero. The grid itself reads about zero while the battery runs and says nothing.
+- **Demand** is the target before the maximum: what the battery needs to keep the grid at zero. The grid itself reads about zero while the battery runs and says nothing.
 - **The stop** writes both limits to 0 in one request. The battery then rests: after two polls the controller returns `smartMode`, and the inverter drops to its low-power state. Measured on a 3000 Mix AC+: about 5 W at rest, against about 37 W of conversion loss while discharging 145 W.
 - **Starting** waits until the demand has stayed past the threshold for `Start after` seconds. The threshold is the larger of the start threshold and the stop limit plus a gap, always: a start below the stop limit would only stop again. The gap (v1.7.6) is a fifth of the stop limit, at least 20 W: 50 W stops, 70 W starts; 80 W stops, 100 W starts; 150 W stops, 180 W starts; 250 W stops, 300 W starts. Until v1.7.5 the start lay at the stop limit itself, and a load hovering just above it, 55 W on a 50 W limit, started the battery, fell under the limit and stopped it again after `Stop after`. With the stop limit at 0 there is no gap. That also holds after a restart of Home Assistant, a reload or a mode change, when the controller knows of no stop of its own. A peak shorter than `Start after` starts nothing and is covered by the grid. With `Start after` at 0 a direction starts at once once the demand is past that threshold; with the stop limits at 0 as well, exactly as before v1.7.4.
-- **The floor** (`Min … power`) counts after the stop: under the stop limit the battery stops, between the stop limit and the floor the floor holds.
+- **The stop is what bounds a direction below.** Under the stop limit the battery stops; above it the meter decides. A direction is never held at a power the house is not asking for.
 - **A running direction ends before the other starts** (v1.9.0). A battery that still runs a small limit, under the deadband of 60 W, is balanced like any running direction: its stop limit is checked, the trim loop stays on, and it ends the usual way, by the stop rule or after two mode cycles with nothing to do. The other direction starts after that, once the demand has asked for it for `Start after` seconds; the wait runs meanwhile. Until v1.8.9 a quiet direction gave way as soon as the grid asked 5 W the other way, to start logic that waited for the start threshold and left the small limit standing unbalanced: up to 12 minutes discharging 48 W into an exporting grid, or 7 minutes charging 31 to 48 W from an importing one.
 - **Entering a smart mode** (v1.9.1). After a restart or a reload of Home Assistant, and when the Operation mode changes from standby, a quick mode, manual or follow, or from one smart mode to another, an existing demand at that moment starts a battery at rest at once, without `Start after`: no peak has just begun, the demand was already present and nothing steered it. A demand that begins later in the mode waits `Start after` as always, and a direction still running at the switch ends first and the other one then waits, as any change of direction does. A planner or energy manager that switches to a smart mode gets the battery moving at once instead of 30 s later.
 - **Only a jump waits** (v1.9.2). From standstill, a demand that stays under 500 W in its first 3 seconds starts the battery after those 3 seconds: sunset, a cloud, a fridge or a base load that grows is no peak, and waiting `Start after` for it only leaves it to the grid. A jump of 500 W or more in those seconds, as a kettle, a coffee machine or an oven starts, waits `Start after` as before. A change from a direction that still runs always waits `Start after`. Never longer than `Start after`: with 2 s it is 2 s, with 0 at once. The status shows the time that applies, *discharge waits: demand … for 1 of 3 s* or *… of 30 s*.
@@ -1308,7 +1300,7 @@ Until v1.6.3 a direction change went out as up to four requests a few millisecon
 | **Number** | 7 | Charge limit (AC), Charge power limit, Discharge limit, Inverter power limit, Lower SOC limit, Upper SOC limit · *disabled by default:* Calibration interval |
 | **Select** | 5 | Backup mode, Converter mode, PV export · *disabled by default:* Fan speed mode, Grid standard |
 | **Switch** | 2 | Skip flash write · *disabled by default:* Fan forced on |
-| **Controller** | 24 | Operation mode, Meter source, External meter, Controller status, Manual power, Direction change delay, Max charge power, Max discharge power, Min charge power, Min discharge power, Start discharging at import, Start charging at export, Stop charging below, Stop discharging below, Stop after, Start after, Raise after, Charge buffer, Discharge buffer, Trim strength, SOC protection (select: off, direct, price_control), Trace recording, Mode threshold, Trim threshold |
+| **Controller** | 22 | Operation mode, Meter source, External meter, Controller status, Manual power, Direction change delay, Max charge power, Max discharge power, Start discharging at import, Start charging at export, Stop charging below, Stop discharging below, Stop after, Start after, Raise after, Charge buffer, Discharge buffer, Trim strength, SOC protection (select: off, direct, price_control), Trace recording, Mode threshold, Trim threshold |
 | **Price Control entry** | 23 | Price Control (switch), Decision, Status, Plan, Expected margin, Realized margin, Electricity price, Import price, Export price, Cheap price, Expensive price, Cheap price mode, Expensive price mode, In-between mode, Import factor, Import surcharge, Export factor, Export surcharge, Wear cost, Minimum margin, Expected house load, Charge efficiency, Discharge efficiency |
 | **P1 meter entry** | 6 | Grid power total, Phase A/B/C apparent power, Meter type · *disabled by default:* Protocol type |
 | **External P1 meter entry** | 2–4 | Power, Status · *HomeWizard and YouLess:* Energy imported, Energy exported. One entry per meter; a meter from Home Assistant gets the first two. *Status* carries `update_interval`, *Power* the phases where the meter has them. |
@@ -1565,6 +1557,8 @@ Recent releases are listed in full. Earlier ones are grouped by minor version, k
 ### v1.11.0 — Net metering and the fixed tariff are settings
 
 **The Net metering switch and the Fixed tariff decision are gone.** Both were shortcuts for what the other settings already do. To value an exported kWh at the import price (net metering), set *Export factor* and *Export surcharge* to the *Import factor* and *Import surcharge*. A fixed-price contract steered by the sun is the Operation mode `smart_charge_only` by day and `smart_matching` by night, set by hand or an automation.
+
+**`Min charge power` and `Min discharge power` are gone too.** They raised the limit above what the meter asked for, in every smart mode, which meant two settings to keep at 0 for the loop to settle on the meter. Their work is done by settings that came later and do it better: *Stop charging below* and *Stop discharging below* keep a direction out of the power band where the converter mostly feeds itself, and a price layer that wants a particular power uses `quick_charge`, at the maximum, in the quarters it chose. A battery whose entry still holds a value for either stops over-delivering: the loop now settles on the meter instead. The two entities are removed from the registry, and the stored values are dropped from the entry at the first start.
 
 ### v1.10.0 — The device and its regulation split
 

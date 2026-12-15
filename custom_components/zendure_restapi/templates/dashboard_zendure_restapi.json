@@ -462,28 +462,6 @@
             },
             {
               "type": "tile",
-              "entity": "number.zendure_regulation_min_charge_power",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "numeric-input",
-                  "style": "slider"
-                }
-              ]
-            },
-            {
-              "type": "tile",
-              "entity": "number.zendure_regulation_min_discharge_power",
-              "features_position": "bottom",
-              "features": [
-                {
-                  "type": "numeric-input",
-                  "style": "slider"
-                }
-              ]
-            },
-            {
-              "type": "tile",
               "entity": "number.zendure_regulation_charge_buffer",
               "features_position": "bottom",
               "features": [

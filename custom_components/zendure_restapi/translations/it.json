@@ -133,7 +133,7 @@
         "data_description": {
           "solar_power_entity": "Una presa smart su un microinverter o un secondo inverter. Le serie PV della dashboard la mostrano: al posto del PV della batteria se non è in uso, accanto altrimenti. Il controllo non ne ha bisogno, il contatore di rete vede già questa potenza.",
           "solar_energy_entity": "Il suo contatore kWh, per i totali giornalieri della scheda History.",
-          "reset_settings": "Margini, soglie, tempi di attesa, potenze minime e intensità di correzione tornano ai valori predefiniti (vedi la documentazione). Operation mode, potenza di carica e scarica max, protezione SOC, il contatore e Price Control restano come sono. In un cluster valgono le impostazioni del gruppo."
+          "reset_settings": "Margini, soglie, tempi di attesa e intensità di correzione tornano ai valori predefiniti (vedi la documentazione). Operation mode, potenza di carica e scarica max, protezione SOC, il contatore e Price Control restano come sono. In un cluster valgono le impostazioni del gruppo."
         }
       },
       "external": {
@@ -770,12 +770,6 @@
       },
       "max_discharge_power": {
         "name": "Potenza di scarica max"
-      },
-      "min_charge_power": {
-        "name": "Potenza di carica min"
-      },
-      "min_discharge_power": {
-        "name": "Potenza di scarica min"
       },
       "min_soc": {
         "name": "Limite SOC inferiore"

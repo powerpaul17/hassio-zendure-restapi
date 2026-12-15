@@ -133,7 +133,7 @@
         "data_description": {
           "solar_power_entity": "En smart kontakt på en mikroväxelriktare eller en andra växelriktare. Instrumentpanelens PV-serier visar den: i stället för batteriets egen PV när den inte används, annars bredvid. Styrningen behöver den inte, nätmätaren ser redan denna effekt.",
           "solar_energy_entity": "Dess kWh-räknare, för dagstotalerna på fliken History.",
-          "reset_settings": "Buffertar, trösklar, väntetider, minimieffekter och korrigeringsstyrka tillbaka till sina standardvärden (se dokumentationen). Operation mode, max laddeffekt och urladdningseffekt, SOC-skydd, mätaren och Price Control förblir som de är. I ett kluster gäller gruppens inställningar."
+          "reset_settings": "Buffertar, trösklar, väntetider och korrigeringsstyrka tillbaka till sina standardvärden (se dokumentationen). Operation mode, max laddeffekt och urladdningseffekt, SOC-skydd, mätaren och Price Control förblir som de är. I ett kluster gäller gruppens inställningar."
         }
       },
       "external": {
@@ -770,12 +770,6 @@
       },
       "max_discharge_power": {
         "name": "Max urladdningseffekt"
-      },
-      "min_charge_power": {
-        "name": "Min laddeffekt"
-      },
-      "min_discharge_power": {
-        "name": "Min urladdningseffekt"
       },
       "min_soc": {
         "name": "Nedre SOC-gräns"

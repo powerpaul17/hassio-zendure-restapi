@@ -133,7 +133,7 @@
         "data_description": {
           "solar_power_entity": "Een slimme stekker aan een micro-omvormer of een tweede omvormer. De PV-series van het dashboard tonen hem: in plaats van de eigen PV van de batterij als die niet in gebruik is, anders ernaast. Voor het sturen is hij niet nodig, de netmeter ziet dit vermogen al.",
           "solar_energy_entity": "De kWh-teller ervan, voor de dagtotalen op het tabblad History.",
-          "reset_settings": "Buffers, drempels, wachttijden, minimale vermogens en bijstuursterkte terug naar hun standaardwaarde (zie de documentatie). Operation mode, Max. laadvermogen en Max. ontlaadvermogen, SOC-bescherming, de meter en Price Control blijven zoals ze zijn. In een cluster gelden de instellingen van de groep."
+          "reset_settings": "Buffers, drempels, wachttijden en bijstuursterkte terug naar hun standaardwaarde (zie de documentatie). Operation mode, Max. laadvermogen en Max. ontlaadvermogen, SOC-bescherming, de meter en Price Control blijven zoals ze zijn. In een cluster gelden de instellingen van de groep."
         }
       },
       "external": {
@@ -770,12 +770,6 @@
       },
       "max_discharge_power": {
         "name": "Max. ontlaadvermogen"
-      },
-      "min_charge_power": {
-        "name": "Min. laadvermogen"
-      },
-      "min_discharge_power": {
-        "name": "Min. ontlaadvermogen"
       },
       "min_soc": {
         "name": "Ondergrens SOC"
