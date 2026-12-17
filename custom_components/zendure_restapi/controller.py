@@ -568,15 +568,15 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """
         now = dt_util.utcnow()
         error: float | None = None
-        direction = self.trim_state.direction
+        running = self.trim_state.direction
         data = self.port.snapshot or {}
-        if grid is not None and direction is not None and data:
-            d = Direction(direction)
-            buffer = self.settings.get_int(d.pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
+        if grid is not None and running is not None and data:
+            direction = Direction(running)
+            buffer = self.settings.get_int(direction.pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
             want = grid - buffer   # positive: the battery should give more
-            limit = _as_int(data.get(d.key)) or 0
-            cap = self._limit_cap(data, d)
-            more = want < 0 if d is Direction.CHARGE else want > 0
+            limit = _as_int(data.get(direction.key)) or 0
+            cap = self._limit_cap(data, direction)
+            more = want < 0 if direction is Direction.CHARGE else want > 0
             if not ((more and limit >= cap) or (not more and limit <= 0)):
                 error = want
         self.measure.grid_sample(now, grid, error)

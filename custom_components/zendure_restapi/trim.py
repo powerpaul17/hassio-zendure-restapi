@@ -128,6 +128,10 @@ class TrimMixin:
         if direction is None:
             return
 
+        # The state machine stores a Direction, but a controller built or driven
+        # directly (the tests, a replay) may hold the plain string it equals.
+        direction = Direction(direction)
+
         data = self.port.snapshot or {}
         if not data:
             return
@@ -141,14 +145,13 @@ class TrimMixin:
             await self._fail_safe(data, "no valid meter reading")
             return
 
-        d = Direction(direction)
         full, empty = self._bounds(data)
-        if (d is Direction.CHARGE and full) or (d is Direction.DISCHARGE and empty):
+        if (direction is Direction.CHARGE and full) or (direction is Direction.DISCHARGE and empty):
             # The device has closed this direction. Adjusting a limit it
             # ignores is the write traffic the bound check exists to stop;
             # the mode loop clears the limit on its next cycle.
             return
-        key = d.key
+        key = direction.key
         current = _as_int(data.get(key)) or 0
         if current <= 0:
             # Nothing is running any more; the mode loop decides what is next.
@@ -163,11 +166,11 @@ class TrimMixin:
                 self.trim_state.prev_grid = None
             self.trim_state.source = self._source_used
 
-        self._track_follow(d, current, grid)
+        self._track_follow(direction, current, grid)
 
         self._trim_arrival(grid)
 
-        target, buffer = self._trim_target(data, d, grid, current)
+        target, buffer = self._trim_target(data, direction, grid, current)
 
         delta = target - current
         # Adjustments only. This loop never opens a direction — it is entered
@@ -181,7 +184,7 @@ class TrimMixin:
         await self._write(key, target, data)
         # Record it as ordered, in grid watts: a larger discharge limit means
         # the grid still has that much further to fall.
-        self.trim_state.pending += delta if d is Direction.CHARGE else -delta
+        self.trim_state.pending += delta if direction is Direction.CHARGE else -delta
         self.trim_state.fast_write_at = dt_util.utcnow()
         self.trim_state.writes += 1
 
