@@ -5,12 +5,14 @@ file is public itself. Each check reads the files of the repository as they are.
 """
 
 import json
+import os
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "custom_components" / "zendure_restapi"
 TEXT = (".md", ".py", ".json", ".yaml", ".yml", ".ps1", ".txt")
+EXCLUDED_DIRS = {".git", ".venv", "__pycache__", ".pytest_cache"}
 SELF = Path(__file__).name
 
 # Work codes (a letter and a number), paragraph signs and local paths: none of
@@ -26,13 +28,15 @@ PROMISE = re.compile(r"\bcoming in \d|\bplanned for v?\d|\bin a future (?:releas
 
 
 def _files():
-    for path in sorted(ROOT.rglob("*")):
-        parts = set(path.relative_to(ROOT).parts)
-        if not path.is_file() or path.suffix not in TEXT or path.name == SELF:
-            continue
-        if parts & {".git", "__pycache__", ".pytest_cache", ".venv"}:
-            continue
-        yield path
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        # Prune before descending: .venv alone holds tens of thousands of
+        # files that no check here ever reads.
+        dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDED_DIRS)
+        for name in sorted(filenames):
+            path = Path(dirpath) / name
+            if not path.is_file() or path.suffix not in TEXT or path.name == SELF:
+                continue
+            yield path
 
 
 def _hits(pattern):
