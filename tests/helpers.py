@@ -115,3 +115,26 @@ def sent(c: C.ZendureController) -> list[list[tuple[str, Any]]]:
     out = [list(call.args[0].items()) for call in c.port.write_properties.await_args_list]
     out += [[call.args] for call in c.port.write_property.await_args_list]
     return out
+
+
+def gate(
+    start_discharge: int = 5,
+    start_charge: int = -5,
+    allow_discharge: bool = True,
+    allow_charge: bool = True,
+    mode_charge: bool = True,
+    mode_discharge: bool = True,
+) -> C.SmartGate:
+    """A SmartGate for tests that call the start/clock methods directly.
+
+    ``start_charge`` is negative (the export side of zero), matching what
+    ``_smart_gate`` builds; the other arguments are the gate fields.
+    """
+    return C.SmartGate(
+        allow_charge=allow_charge,
+        allow_discharge=allow_discharge,
+        start_discharge=start_discharge,
+        start_charge=start_charge,
+        mode_charge=mode_charge,
+        mode_discharge=mode_discharge,
+    )

@@ -13,7 +13,7 @@ from datetime import timedelta
 
 from custom_components.zendure_restapi import controller as C
 
-from .helpers import T0, make_controller, sent
+from .helpers import T0, make_controller, sent, gate
 
 
 class Settings:
@@ -115,14 +115,14 @@ def test_zero_seconds_stops_at_once_and_the_limit_is_per_direction(monkeypatch):
 def test_after_a_stop_a_short_peak_does_not_start_it_again(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
     c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
-    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     # 2.4 kW for 11 s, measured every half hour on a quiet night
-    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(10)
-    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(10)
     # back to the base load, under the 100 W: the time starts again
-    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     assert c.start_clock.since is None
 
 
@@ -130,29 +130,29 @@ def test_starts_again_after_the_time_above_the_larger_threshold(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
     c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
     # the start threshold of 150 W is above the stop limit: 120 W is not enough
-    assert run(c._hold_start(120, C.MODE_SMART_MATCHING, 150, -5, True, True)) is True
+    assert run(c._hold_start(120, C.MODE_SMART_MATCHING, gate(150, -5, True, True))) is True
     assert c.start_clock.since is None
-    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 150, -5, True, True)) is True
+    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, gate(150, -5, True, True))) is True
     clock.advance(30)
-    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 150, -5, True, True)) is False
+    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, gate(150, -5, True, True))) is False
 
 
 def test_the_other_direction_starts_as_any_start_does(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
     c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
-    assert run(c._hold_start(-50, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(-50, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
 
 
 def test_a_changed_mode_or_a_limit_back_at_zero_ends_the_stop(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
     c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_DISCHARGE
     # the stop of its own ends; a start still needs the demand past the stop limit
-    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     assert c.stop_state.stopped is None
-    assert run(c._hold_start(150, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(150, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
     c.settings.values[C.OPT_STOP_DISCHARGE_BELOW] = 0
-    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     assert c.stop_state.stopped is None
 
 
@@ -175,39 +175,39 @@ def test_a_battery_stops_below_50_w_discharging_and_charging():
 def test_start_after_holds_a_start_from_stand_still(monkeypatch):
     # No stop of its own: the start threshold alone, held for Start after.
     c, clock = controller(monkeypatch)
-    assert run(c._hold_start(2200, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(2200, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(10)
     # a 10 s peak is over: the time starts again
-    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     assert c.start_clock.since is None
     # an oven: a jump, so Start after holds it (a demand without a jump
     # starts after a few seconds, see test_soft_start.py)
-    assert run(c._hold_start(2000, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(2000, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(20)
-    assert run(c._hold_start(2000, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(2000, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(10)
-    assert run(c._hold_start(2000, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(2000, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
 
 
 def test_start_after_at_zero_starts_as_in_v173(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_START_AFTER: 0})
-    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
-    assert run(c._hold_start(-400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
+    assert run(c._hold_start(-400, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
 
 
 def test_start_after_counts_per_direction_and_only_where_allowed(monkeypatch):
     c, clock = controller(monkeypatch)
-    assert run(c._hold_start(800, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(800, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(20)
     # the flow turns: charging starts its own time
-    assert run(c._hold_start(-800, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(-800, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(20)
-    assert run(c._hold_start(-800, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(-800, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(10)
-    assert run(c._hold_start(-800, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(-800, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     # discharging not allowed (empty, or smart_charge_only): nothing to hold
     c.start_clock.since = None
-    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 5, -5, False, True)) is False
+    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, gate(5, -5, False, True))) is False
 
 
 def test_reset_settings_of_a_battery_keeps_mode_power_and_meter():
@@ -227,11 +227,11 @@ def test_without_a_stop_of_its_own_a_start_still_waits_for_the_stop_limit(monkey
     # starting at 80 W with a 100 W stop limit would stop again after Stop after.
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
     assert c.stop_state.stopped is None
-    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(80, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     # v1.7.6: the start lies a fifth above the stop limit, 100 -> 120 W
     assert "under the start threshold 120 W" in c._set_state.call_args.args[1]
-    assert run(c._hold_start(150, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(150, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     # the charge side has no stop limit: it starts as before
-    assert run(c._hold_start(-50, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(-50, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     # within both start thresholds nothing is held
-    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False

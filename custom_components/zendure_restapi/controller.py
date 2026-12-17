@@ -998,10 +998,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # Only into a battery at rest: a direction still running ends
             # first, and the other one then waits as any change does.
             self.start_clock.entry_at = dt_util.utcnow() if self._device_direction(data) is None else None
-        self._clock_sample(
-            grid, self._device_direction(data), gate.start_discharge, gate.start_charge,
-            gate.allow_discharge, gate.allow_charge,
-        )
+        self._clock_sample(grid, self._device_direction(data), gate)
 
     async def _smart_hold(self, ctx: SmartContext) -> bool:
         """Hold a freshly changed direction while it settles; True while holding.
@@ -1133,10 +1130,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # (v1.7.4). Without that, every short peak starts the battery: a
         # boiling-water tap reheating at 2.2 kW for 9-10 s, every 7 to 30
         # minutes, is over before the battery delivers from stand-still (6-15 s).
-        if await self._hold_start(
-            ctx.grid, ctx.mode, ctx.gate.start_discharge, ctx.gate.start_charge,
-            ctx.gate.allow_discharge, ctx.gate.allow_charge,
-        ):
+        if await self._hold_start(ctx.grid, ctx.mode, ctx.gate):
             return True
 
         if ctx.grid > ctx.gate.start_discharge and ctx.gate.allow_discharge:

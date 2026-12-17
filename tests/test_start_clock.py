@@ -16,6 +16,7 @@ from custom_components.zendure_restapi import controller as C
 
 from .test_stop_below import controller, run
 from .test_stop_below_deadband import battery, charging, cycle, discharging
+from .helpers import gate
 
 
 def tick(c, data):
@@ -104,12 +105,12 @@ def test_a_quiet_charge_gives_way_only_after_start_after(monkeypatch):
 def test_one_sample_under_the_threshold_starts_the_wait_again(monkeypatch):
     c, clock = controller(monkeypatch)
     for _ in range(25):
-        assert run(c._hold_start(800, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+        assert run(c._hold_start(800, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
         clock.advance(1)
-    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     clock.advance(1)
     for _ in range(25):
-        assert run(c._hold_start(800, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+        assert run(c._hold_start(800, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
         clock.advance(1)
     assert c.measure.skipped_peaks == 1
     assert c.measure.switching["skipped"]["longest_s_today"] == 25.0
@@ -120,14 +121,14 @@ def test_a_wait_under_500_w_is_no_skipped_peak(monkeypatch):
     # the start threshold is no peak, a kettle is.
     c, clock = controller(monkeypatch)
     for demand in (400, 3, 120, 3, 450, 3):
-        run(c._hold_start(demand, C.MODE_SMART_MATCHING, 5, -5, True, True))
+        run(c._hold_start(demand, C.MODE_SMART_MATCHING, gate(5, -5, True, True)))
         clock.advance(5)
     assert c.measure.skipped_peaks == 0
-    run(c._hold_start(2200, C.MODE_SMART_MATCHING, 5, -5, True, True))
+    run(c._hold_start(2200, C.MODE_SMART_MATCHING, gate(5, -5, True, True)))
     clock.advance(5)
-    run(c._hold_start(2200, C.MODE_SMART_MATCHING, 5, -5, True, True))
+    run(c._hold_start(2200, C.MODE_SMART_MATCHING, gate(5, -5, True, True)))
     clock.advance(5)
-    run(c._hold_start(3, C.MODE_SMART_MATCHING, 5, -5, True, True))
+    run(c._hold_start(3, C.MODE_SMART_MATCHING, gate(5, -5, True, True)))
     assert c.measure.skipped_peaks == 1
 
 
@@ -135,9 +136,9 @@ def test_a_single_reading_is_no_skipped_peak(monkeypatch):
     # Right after a peak the meter can lag a sample behind the battery and
     # show its export for one reading: no peak.
     c, clock = controller(monkeypatch)
-    run(c._hold_start(2041, C.MODE_SMART_MATCHING, 5, -5, True, True))
+    run(c._hold_start(2041, C.MODE_SMART_MATCHING, gate(5, -5, True, True)))
     clock.advance(10)
-    run(c._hold_start(3, C.MODE_SMART_MATCHING, 5, -5, True, True))
+    run(c._hold_start(3, C.MODE_SMART_MATCHING, gate(5, -5, True, True)))
     assert c.measure.skipped_peaks == 0
 
 

@@ -14,12 +14,13 @@ from custom_components.zendure_restapi.const import SOFT_START_S
 
 from .test_stop_below import controller, run
 from .test_stop_below_deadband import battery, cycle
+from .helpers import gate
 
-HOLD = (C.MODE_SMART_MATCHING, 5, -5, True, True)
+HOLD = gate()
 
 
 def hold(c, grid):
-    return run(c._hold_start(grid, *HOLD))
+    return run(c._hold_start(grid, C.MODE_SMART_MATCHING, HOLD))
 
 
 def test_a_demand_without_a_jump_starts_after_three_seconds(monkeypatch):
@@ -123,4 +124,3 @@ def test_the_status_shows_the_time_that_applies(monkeypatch):
     clock2.advance(1)
     hold(c2, 2200)
     assert c2._set_state.call_args.args[1].endswith("for 1 of 30 s")
-

@@ -12,7 +12,7 @@ from datetime import timedelta
 from custom_components.zendure_restapi import controller as C
 from custom_components.zendure_restapi.measure import BatteryMeasure
 
-from .helpers import T0, make_controller
+from .helpers import T0, make_controller, gate
 from .test_stop_below import controller
 
 
@@ -48,11 +48,11 @@ def test_today_starts_again_the_totals_stay_and_survive_a_restart():
 
 def test_a_peak_shorter_than_start_after_is_a_skipped_peak(monkeypatch):
     c, clock = controller(monkeypatch)
-    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     clock.advance(10)
-    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
+    assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is True
     # the tap is done: back to the base load, under the start threshold
-    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(3, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     skipped = c.measure.switching["skipped"]
     assert c.measure.skipped_peaks == 1 and skipped["discharge_today"] == 1
     assert skipped["longest_s_today"] == 10.0
@@ -61,9 +61,9 @@ def test_a_peak_shorter_than_start_after_is_a_skipped_peak(monkeypatch):
 
 def test_a_start_after_the_time_is_not_a_skipped_peak(monkeypatch):
     c, clock = controller(monkeypatch)
-    run(c._hold_start(400, C.MODE_SMART_MATCHING, 5, -5, True, True))
+    run(c._hold_start(400, C.MODE_SMART_MATCHING, gate(5, -5, True, True)))
     clock.advance(30)
-    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
+    assert run(c._hold_start(400, C.MODE_SMART_MATCHING, gate(5, -5, True, True))) is False
     assert c.measure.skipped_peaks == 0
 
 
