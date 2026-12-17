@@ -5,10 +5,10 @@ explain *what* the controller does — that is [README2.md](../README2.md) and t
 [guides](./guides.md) — but *where* each decision lives in the code, so a change
 lands in the right place and does not disturb the wrong one.
 
-Status: describes the controller as of v1.10.x. The code is split across
-`controller.py` (the mode loop and the shared object) and three mixins,
-`trim.py`, `protection.py` and `lowdemand.py`, which are all methods of one
-`ZendureController`.
+Status: describes the controller as of v1.11.x. The code is split across
+`controller.py` (the mode loop and the shared object), three mixins
+`trim.py`, `protection.py` and `lowdemand.py` (all methods of one
+`ZendureController`), and `controller_state.py` (the small state machines).
 
 ## One object, two loops
 
@@ -25,15 +25,16 @@ of the worst faults (see the module docstring in `controller.py`).
 | Formula | absolute: `(grid + battery - buffer) × factor` | incremental: `limit + (grid - buffer) × factor` |
 | Needs | a fresh battery reading | only the limit it last wrote |
 
-The single point of contact is **`_trim_direction`**. The mode loop sets it to
-a direction when it has established a healthy, running direction to balance;
+The single point of contact is **`trim_state.direction`**. The mode loop sets it
+to a direction when it has established a healthy, running direction to balance;
 every other path sets it back to `None`. The trim loop acts *if and only if* it
 holds a direction. Nothing is re-derived inside the fast loop — the mode loop
 owns the "is trimming allowed" question, and the trim loop simply trusts it.
 
-The outstanding amount (`_pending`) and the previous grid reading
-(`_prev_grid`) let the trim loop avoid ordering the same watts twice. The mode
-loop re-derives `_pending` from measured battery power every cycle.
+The outstanding amount (`trim_state.pending`) and the previous grid reading
+(`trim_state.prev_grid`) let the trim loop avoid ordering the same watts twice.
+The mode loop re-derives `trim_state.pending` from measured battery power every
+cycle.
 
 ## Data flow
 
@@ -85,9 +86,22 @@ The gates share one `SmartContext` (the cycle's `data`, `mode`, `grid`, `own`,
 literal in `_apply_smart`. `_start_or_report` always returns `True`, so the run
 never falls off the end.
 
-## The state: ten small machines, not seventy fields
+The gate object (`SmartGate`) is also what the start/clock helpers take, rather
+than four separate scalars: `_hold_start`, `_start_wanted`, `_clock_sample` and
+`_start_demand` all read `gate.start_discharge` / `gate.allow_charge` etc. from
+the one authoritative gate the mode loop built, so the meter-sample clock cannot
+disagree with the mode loop about which directions may run.
 
-The controller is best understood as ~10 small state machines. Each is a
+One correction per cycle (`_smart_step`) is a short readable sequence:
+`_compute_target` → `_settle_or_report` (report and stop when nothing moves) →
+`_write_direction` → `_reverse_guard` on a start → `_book_step`. `_compute_target`
+itself reads as named steps: `_raw_target` (the correction before clamp), the stop
+rule, `_apply_floors` (the PV export floor and the one-cycle run floor), then
+`_hold_raise` for a running discharge.
+
+## The state: twelve small machines, not seventy fields
+
+The controller is best understood as ~12 small state machines. Each is a
 handful of fields that always move together, and each is one dataclass in
 `controller_state.py`. The object reads as `self.start_clock.since` rather than
 a bare `self._start_since`, so reading a field shows its group.
@@ -106,6 +120,10 @@ a bare `self._start_since`, so reading a field shows its group.
 | `rest_state` (Rest / flash flag) | `since`, `resting` | `controller.py` |
 | `reverse_state` (Reversal pause) | `until` | `controller.py` |
 | `stale_state` (Stale limit) | `since`, `issue` | `controller.py` |
+
+Two fields stay flat on the object because they are not part of a machine:
+`_zero_once` (one "nothing to do" cycle seen for a running direction) and
+`_restart_issue_up` (whether a restart repair is up).
 
 The recurring shape is a `since`-timestamp plus flags and counters — e.g. a
 direction stops only after `Stop after` seconds *under* the stop limit, tracked
@@ -142,8 +160,8 @@ These are the load-bearing rules; a refactor is correct only if each still holds
 * **Rest hands the flash flag back once.** `smartMode=0` is written a single
   time after two polls at zero, never held down.
 * **The trim loop never reverses.** It is only ever entered while
-  `_trim_direction` is set, and it can only move the running limit, never start
-  or flip a direction.
+  `trim_state.direction` is set, and it can only move the running limit, never
+  start or flip a direction.
 * **A meter that stops reporting stops the battery** (`_fail_safe`). A closed
   loop with no feedback is worse than none.
 
