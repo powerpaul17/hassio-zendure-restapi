@@ -237,16 +237,29 @@ class ProtectionMixin:
         dip, and each clear cost the start gate and sent the panels back to
         the pack for its whole duration.
 
-        Nothing else may close the pass. The device enforces its own lower
-        bound: even if it is asked for more than the panels carry it refuses to
-        draw from the cells, so the pack is never drained by the pass. The
-        limit is capped at the reported solar in `_pass_cap`, and the converter's
-        own consumption is not a reason to stand the pass down.
+        The pack charges to its lower limit first (v1.11.0): below the limit the
+        pass stays closed, so the whole harvest goes into the cells instead of
+        the house, and it opens once the pack has reached the limit. Nothing
+        else may close it. The device enforces its own lower bound: even if it
+        is asked for more than the panels carry it refuses to draw from the
+        cells, so the pack is never drained by the pass. The limit is capped at
+        the reported solar in `_pass_cap`, and the converter's own consumption
+        is not a reason to stand the pass down.
         """
         _, empty = self._bounds(data)
         if not empty:
             self._end_pass()
             return True
+
+        # Charged to the lower limit before anything is passed through: below
+        # it the discharge stays closed and the panels refill the pack. An
+        # unreadable value leaves the pass as it was, since a battery whose
+        # bound is not reported is treated as having none (_soc_bounds).
+        soc = _soc_percent(data, "electricLevel", 1.0)
+        floor = _soc_percent(data, "minSoc", 0.1)
+        if soc is not None and floor is not None and soc < floor:
+            self._end_pass()
+            return False
 
         solar = _solar_watts(data)
         threshold = PV_PASS_STOP_W if self.pass_state.active else PV_PASS_MIN_W

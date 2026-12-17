@@ -1,12 +1,13 @@
-"""PV pass-through at the lower SOC bound: hysteresis, ceiling and persistence.
+"""PV pass-through at the lower SOC bound: charging first, hysteresis, ceiling.
 
 At the device's lower SOC bound the AC output closes, and with it the only path
 a battery's own DC PV has to the house. The controller keeps the discharge
 direction open instead and holds the limit at what the panels report. These
-tests pin the three properties that keep that from becoming a flapping output:
-the start/stop hysteresis, the ceiling at the reported solar, and that the pass
-stays open however the pack answers — the device enforces its own lower bound,
-so a pack draw is not a reason to stand the pass down.
+tests pin the four properties that keep that from becoming a flapping output:
+the charge to the lower limit before anything is passed, the start/stop
+hysteresis, the ceiling at the reported solar, and that the pass stays open
+however the pack answers — the device enforces its own lower bound, so a pack
+draw is not a reason to stand the pass down.
 """
 
 from __future__ import annotations
@@ -126,6 +127,46 @@ def test_leaving_the_bound_clears_the_episode():
     assert c.pass_state.active is False
 
 
+# ── charged to the lower limit before anything is passed ─────────────────
+
+def test_no_pass_below_the_lower_limit():
+    """The pack under its limit refills from the panels; the house waits."""
+    c = make_controller("smart_matching")
+    data = empty_battery(200)
+    data["electricLevel"] = 9  # minSoc is 10 %, so this is under it
+    assert c._discharge_open(data) is False
+    assert c.pass_state.active is False
+
+
+def test_the_pass_opens_once_the_lower_limit_is_reached():
+    """At the limit itself the panels go to the house, as before."""
+    c = make_controller("smart_matching")
+    data = empty_battery(200)
+    data["electricLevel"] = 10  # exactly minSoc
+    assert c._discharge_open(data) is True
+    assert c.pass_state.active is True
+
+
+def test_a_pass_closes_when_the_pack_sinks_under_the_limit():
+    """A running pass does not keep the house fed from a sinking pack."""
+    c = make_controller("smart_matching")
+    assert c._discharge_open(empty_battery(200)) is True
+    data = empty_battery(200)
+    data["electricLevel"] = 9
+    assert c._discharge_open(data) is False
+    assert c.pass_state.active is False
+
+
+def test_an_unreadable_soc_leaves_the_pass_alone():
+    """A bound that is not reported is no bound, as everywhere else."""
+    c = make_controller("smart_matching")
+    for missing in ("electricLevel", "minSoc"):
+        data = empty_battery(200)
+        del data[missing]
+        assert c._discharge_open(data) is True
+        assert c.pass_state.active is True
+
+
 # ── _solar_watts ──────────────────────────────────────────────────────────
 
 def test_solar_watts_reads_the_device_pv_input():
@@ -242,3 +283,14 @@ def test_empty_without_pv_writes_nothing(monkeypatch):
     cycle(c, data)
     assert data["outputLimit"] == 0, "an empty battery with no PV stays closed"
     assert sent(c) == [], "no discharge is ordered into an empty battery"
+
+
+def test_below_the_lower_limit_no_discharge_is_written(monkeypatch):
+    """Under the limit the panels charge the pack, and nothing passes through."""
+    c, feed = battery(monkeypatch)
+    data = empty(solar=500)
+    data["electricLevel"] = 4  # minSoc is 5 %, so this is under it
+    feed.grid, feed.own = 100.0, 0.0
+    cycle(c, data)
+    assert data["outputLimit"] == 0, "the discharge stays closed until the limit"
+    assert sent(c) == [], "no discharge is ordered into a pack under its limit"
