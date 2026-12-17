@@ -108,6 +108,23 @@ class LowDemandMixin:
         """Seconds the demand must stay past the start threshold before a direction starts."""
         return max(0, self.settings.get_int(OPT_START_AFTER))
 
+    def _start_demand(self, grid: float, gate: SmartGate) -> tuple[Direction | None, float, int]:
+        """Which direction the grid asks to start, its size, and the threshold it passed.
+
+        One decision, used by both the clock (_start_wanted) and the start hold
+        (_hold_start), which used to spell it out twice. The start thresholds
+        carry the stop gap already (_start_threshold); ``gate.start_charge`` is
+        negative, the export side of zero. Returns ``(None, 0, 0)`` when the
+        demand is within both thresholds or the mode rules the direction out.
+        """
+        discharge_at = self._start_threshold(Direction.DISCHARGE, gate.start_discharge)
+        charge_at = self._start_threshold(Direction.CHARGE, -gate.start_charge)
+        if grid > discharge_at and gate.allow_discharge:
+            return Direction.DISCHARGE, grid, discharge_at
+        if -grid > charge_at and gate.allow_charge:
+            return Direction.CHARGE, -grid, charge_at
+        return None, 0.0, 0
+
     async def _hold_start(self, grid: float, mode: str, gate: SmartGate) -> bool:
         """Hold back a start until the demand has stayed past its threshold; True while it holds.
 
@@ -136,11 +153,8 @@ class LowDemandMixin:
                 stopped = self.stop_state.stopped = None
         discharge_at = self._start_threshold(Direction.DISCHARGE, gate.start_discharge)
         charge_at = self._start_threshold(Direction.CHARGE, -gate.start_charge)
-        if grid > discharge_at and gate.allow_discharge:
-            wanted, demand, threshold = Direction.DISCHARGE, grid, discharge_at
-        elif -grid > charge_at and gate.allow_charge:
-            wanted, demand, threshold = Direction.CHARGE, -grid, charge_at
-        else:
+        wanted, demand, threshold = self._start_demand(grid, gate)
+        if wanted is None:
             # A demand that fell back before Start after was up is a skipped
             # peak; the clock counts it on the sample that ends it.
             if stopped is None:
@@ -188,15 +202,8 @@ class LowDemandMixin:
         the device's bounds rule that direction out, or when it already runs:
         a running direction does not wait for itself.
         """
-        discharge_at = self._start_threshold(Direction.DISCHARGE, gate.start_discharge)
-        charge_at = self._start_threshold(Direction.CHARGE, -gate.start_charge)
-        if grid > discharge_at and gate.allow_discharge:
-            wanted, demand = Direction.DISCHARGE, grid
-        elif -grid > charge_at and gate.allow_charge:
-            wanted, demand = Direction.CHARGE, -grid
-        else:
-            return None, 0.0
-        if wanted == running:
+        wanted, demand, _ = self._start_demand(grid, gate)
+        if wanted is None or wanted == running:
             return None, 0.0
         return wanted, demand
 
