@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import statistics
+from typing import Any
 from collections import deque
 
 from homeassistant.util import dt as dt_util
