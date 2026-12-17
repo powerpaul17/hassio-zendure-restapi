@@ -230,19 +230,40 @@
         "name": "Beslutning"
       },
       "cheap_price_mode": {
-        "name": "Tilstand ved lav pris"
+        "name": "Tilstand ved lav pris",
+        "state": {
+          "quick_charge": "Hurtig opladning",
+          "smart_charge_only": "Smart opladning"
+        }
       },
       "expensive_price_mode": {
-        "name": "Tilstand ved høj pris"
+        "name": "Tilstand ved høj pris",
+        "state": {
+          "smart_discharge_only": "Smart afladning",
+          "quick_discharge": "Hurtig afladning"
+        }
       },
       "grid_standard": {
         "name": "Netstandard"
       },
       "in_between_mode": {
-        "name": "Tilstand imellem"
+        "name": "Tilstand imellem",
+        "state": {
+          "smart_matching": "Smart følgning",
+          "standby": "Standby"
+        }
       },
       "operation_mode": {
-        "name": "Driftstilstand"
+        "name": "Driftstilstand",
+        "state": {
+          "standby": "Standby",
+          "manual": "Manuel",
+          "smart_matching": "Smart følgning",
+          "smart_discharge_only": "Smart afladning",
+          "smart_charge_only": "Smart opladning",
+          "quick_charge": "Hurtig opladning",
+          "quick_discharge": "Hurtig afladning"
+        }
       },
       "soc_protection": {
         "name": "SOC-beskyttelse",

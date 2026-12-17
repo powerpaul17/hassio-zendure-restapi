@@ -230,19 +230,40 @@
         "name": "Beslut"
       },
       "cheap_price_mode": {
-        "name": "Läge vid lågt pris"
+        "name": "Läge vid lågt pris",
+        "state": {
+          "quick_charge": "Snabbladdning",
+          "smart_charge_only": "Smart laddning"
+        }
       },
       "expensive_price_mode": {
-        "name": "Läge vid högt pris"
+        "name": "Läge vid högt pris",
+        "state": {
+          "smart_discharge_only": "Smart urladdning",
+          "quick_discharge": "Snabb urladdning"
+        }
       },
       "grid_standard": {
         "name": "Nätstandard"
       },
       "in_between_mode": {
-        "name": "Läge däremellan"
+        "name": "Läge däremellan",
+        "state": {
+          "smart_matching": "Smart följning",
+          "standby": "Vänteläge"
+        }
       },
       "operation_mode": {
-        "name": "Driftläge"
+        "name": "Driftläge",
+        "state": {
+          "standby": "Vänteläge",
+          "manual": "Manuell",
+          "smart_matching": "Smart följning",
+          "smart_discharge_only": "Smart urladdning",
+          "smart_charge_only": "Smart laddning",
+          "quick_charge": "Snabbladdning",
+          "quick_discharge": "Snabb urladdning"
+        }
       },
       "soc_protection": {
         "name": "SOC-skydd",

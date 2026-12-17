@@ -230,19 +230,40 @@
         "name": "Beslissing"
       },
       "cheap_price_mode": {
-        "name": "Modus bij goedkope prijs"
+        "name": "Modus bij goedkope prijs",
+        "state": {
+          "quick_charge": "Snel laden",
+          "smart_charge_only": "Slim laden"
+        }
       },
       "expensive_price_mode": {
-        "name": "Modus bij dure prijs"
+        "name": "Modus bij dure prijs",
+        "state": {
+          "smart_discharge_only": "Slim ontladen",
+          "quick_discharge": "Snel ontladen"
+        }
       },
       "grid_standard": {
         "name": "Netnorm"
       },
       "in_between_mode": {
-        "name": "Modus daartussen"
+        "name": "Modus daartussen",
+        "state": {
+          "smart_matching": "Slim matchen",
+          "standby": "Stand-by"
+        }
       },
       "operation_mode": {
-        "name": "Werkmodus"
+        "name": "Werkmodus",
+        "state": {
+          "standby": "Stand-by",
+          "manual": "Handmatig",
+          "smart_matching": "Slim matchen",
+          "smart_discharge_only": "Slim ontladen",
+          "smart_charge_only": "Slim laden",
+          "quick_charge": "Snel laden",
+          "quick_discharge": "Snel ontladen"
+        }
       },
       "soc_protection": {
         "name": "SOC-bescherming",

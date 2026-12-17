@@ -230,19 +230,40 @@
         "name": "Decyzja"
       },
       "cheap_price_mode": {
-        "name": "Tryb przy niskiej cenie"
+        "name": "Tryb przy niskiej cenie",
+        "state": {
+          "quick_charge": "Szybkie ładowanie",
+          "smart_charge_only": "Inteligentne ładowanie"
+        }
       },
       "expensive_price_mode": {
-        "name": "Tryb przy wysokiej cenie"
+        "name": "Tryb przy wysokiej cenie",
+        "state": {
+          "smart_discharge_only": "Inteligentne rozładowywanie",
+          "quick_discharge": "Szybkie rozładowywanie"
+        }
       },
       "grid_standard": {
         "name": "Norma sieci"
       },
       "in_between_mode": {
-        "name": "Tryb pośredni"
+        "name": "Tryb pośredni",
+        "state": {
+          "smart_matching": "Inteligentne śledzenie",
+          "standby": "Czuwanie"
+        }
       },
       "operation_mode": {
-        "name": "Tryb pracy"
+        "name": "Tryb pracy",
+        "state": {
+          "standby": "Czuwanie",
+          "manual": "Ręczny",
+          "smart_matching": "Inteligentne śledzenie",
+          "smart_discharge_only": "Inteligentne rozładowywanie",
+          "smart_charge_only": "Inteligentne ładowanie",
+          "quick_charge": "Szybkie ładowanie",
+          "quick_discharge": "Szybkie rozładowywanie"
+        }
       },
       "soc_protection": {
         "name": "Ochrona SOC",

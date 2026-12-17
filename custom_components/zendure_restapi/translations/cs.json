@@ -230,19 +230,40 @@
         "name": "Rozhodování"
       },
       "cheap_price_mode": {
-        "name": "Režim při nízké ceně"
+        "name": "Režim při nízké ceně",
+        "state": {
+          "quick_charge": "Rychlé nabíjení",
+          "smart_charge_only": "Inteligentní nabíjení"
+        }
       },
       "expensive_price_mode": {
-        "name": "Režim při vysoké ceně"
+        "name": "Režim při vysoké ceně",
+        "state": {
+          "smart_discharge_only": "Inteligentní vybíjení",
+          "quick_discharge": "Rychlé vybíjení"
+        }
       },
       "grid_standard": {
         "name": "Síťová norma"
       },
       "in_between_mode": {
-        "name": "Režim mezi cenami"
+        "name": "Režim mezi cenami",
+        "state": {
+          "smart_matching": "Inteligentní sledování",
+          "standby": "Pohotovost"
+        }
       },
       "operation_mode": {
-        "name": "Provozní režim"
+        "name": "Provozní režim",
+        "state": {
+          "standby": "Pohotovost",
+          "manual": "Ruční",
+          "smart_matching": "Inteligentní sledování",
+          "smart_discharge_only": "Inteligentní vybíjení",
+          "smart_charge_only": "Inteligentní nabíjení",
+          "quick_charge": "Rychlé nabíjení",
+          "quick_discharge": "Rychlé vybíjení"
+        }
       },
       "soc_protection": {
         "name": "Ochrana SOC",

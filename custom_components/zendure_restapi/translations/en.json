@@ -230,19 +230,40 @@
         "name": "Decision"
       },
       "cheap_price_mode": {
-        "name": "Cheap price mode"
+        "name": "Cheap price mode",
+        "state": {
+          "quick_charge": "Quick Charge",
+          "smart_charge_only": "Smart Charge"
+        }
       },
       "expensive_price_mode": {
-        "name": "Expensive price mode"
+        "name": "Expensive price mode",
+        "state": {
+          "smart_discharge_only": "Smart Discharge",
+          "quick_discharge": "Quick Discharge"
+        }
       },
       "grid_standard": {
         "name": "Grid standard"
       },
       "in_between_mode": {
-        "name": "In-between mode"
+        "name": "In-between mode",
+        "state": {
+          "smart_matching": "Smart Matching",
+          "standby": "Standby"
+        }
       },
       "operation_mode": {
-        "name": "Operation mode"
+        "name": "Operation mode",
+        "state": {
+          "standby": "Standby",
+          "manual": "Manual",
+          "smart_matching": "Smart Matching",
+          "smart_discharge_only": "Smart Discharge",
+          "smart_charge_only": "Smart Charge",
+          "quick_charge": "Quick Charge",
+          "quick_discharge": "Quick Discharge"
+        }
       },
       "soc_protection": {
         "name": "SOC protection",

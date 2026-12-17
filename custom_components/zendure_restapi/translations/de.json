@@ -230,19 +230,40 @@
         "name": "Entscheidung"
       },
       "cheap_price_mode": {
-        "name": "Modus bei günstigem Preis"
+        "name": "Modus bei günstigem Preis",
+        "state": {
+          "quick_charge": "Schnellladen",
+          "smart_charge_only": "Intelligentes Laden"
+        }
       },
       "expensive_price_mode": {
-        "name": "Modus bei teurem Preis"
+        "name": "Modus bei teurem Preis",
+        "state": {
+          "smart_discharge_only": "Intelligentes Entladen",
+          "quick_discharge": "Schnellentladen"
+        }
       },
       "grid_standard": {
         "name": "Netznorm"
       },
       "in_between_mode": {
-        "name": "Modus dazwischen"
+        "name": "Modus dazwischen",
+        "state": {
+          "smart_matching": "Intelligentes Nachführen",
+          "standby": "Standby"
+        }
       },
       "operation_mode": {
-        "name": "Betriebsmodus"
+        "name": "Betriebsmodus",
+        "state": {
+          "standby": "Standby",
+          "manual": "Manuell",
+          "smart_matching": "Intelligentes Nachführen",
+          "smart_discharge_only": "Intelligentes Entladen",
+          "smart_charge_only": "Intelligentes Laden",
+          "quick_charge": "Schnellladen",
+          "quick_discharge": "Schnellentladen"
+        }
       },
       "soc_protection": {
         "name": "SOC-Schutz",

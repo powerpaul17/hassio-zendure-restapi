@@ -173,10 +173,11 @@ PRICE_NUMBERS: tuple[tuple[NumberEntityDescription, str], ...] = (
 # amount per kWh in the currency Home Assistant is set to.
 UNITLESS = {"import_factor", "export_factor"}
 
-# The options are Operation mode names and stay untranslated, like the
-# Operation mode itself.
+# The three mode selects hold Operation mode names as their values, because an
+# automation, a day plan and the trace all name a mode that way. Only the label
+# shown for an option is translated, from entity.select.<key>.state in
+# strings.json; the value written to the settings is unchanged (v1.11.0).
 PRICE_SELECTS: tuple[tuple[SelectEntityDescription, str], ...] = (
-    # How to decide; its options are translated, unlike the mode names.
     (SelectEntityDescription(
         key="price_decision", translation_key="price_decision", name="Decision",
         options=list(PRICE_DECISIONS), icon="mdi:source-branch",
