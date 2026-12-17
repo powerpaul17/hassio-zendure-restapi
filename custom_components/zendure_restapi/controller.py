@@ -1413,41 +1413,67 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
         buffer = self.settings.get_int(direction.pick(OPT_CHARGE_BUFFER, OPT_DISCHARGE_BUFFER))
         cap = self._limit_cap(data, direction)
+        # A discharge exporting PV is held by its floor, not by demand, so the
+        # stop rule does not apply to it (v1.11.0).
+        returning = direction is Direction.DISCHARGE and self.return_state.active
 
-        # Both buffers mean the same thing: how many watts of grid import to
-        # aim for. Earlier versions subtracted the buffer in both branches,
-        # which made the charging side aim for that many watts of *export*
-        # instead, under the same name. A little import is the cheaper way to
-        # be wrong: exported energy earns the feed-in rate, while the same
-        # energy kept in the battery is worth the import tariff.
-        if direction is Direction.CHARGE:
-            # grid is negative (export); soak up the surplus, leaving buffer.
-            raw = (-grid - own + buffer) * factor
-        else:
-            # grid is positive (import); cover it down to buffer.
-            raw = (grid + own - buffer) * factor
+        raw = self._raw_target(direction, grid, own, buffer, factor)
 
         # Stop below comes before the floor and before the "settled" shortcut: on
         # 20 W of demand and a limit of 20 W the shortcut returns every cycle, and
         # a floor would keep the direction alive at its own value (v1.7.4).
-        # A discharge exporting PV is held by its floor, not by demand, so the
-        # stop rule does not apply to it (v1.11.0).
-        returning = direction is Direction.DISCHARGE and self.return_state.active
         if not starting and not returning and await self._stop_below(data, direction, raw):
             return None
 
-        target = int(_clamp(raw, 0, cap))
+        current_val = _as_int(data.get(direction.key))
+        if current_val is None:
+            current_val = -1
 
+        target = self._apply_floors(data, int(_clamp(raw, 0, cap)), cap, starting, current_val, returning)
+        if not starting and direction is Direction.DISCHARGE and current_val > 0:
+            target = self._hold_raise(current_val, target, grid)
+        return target, current_val
+
+    def _raw_target(
+        self, direction: Direction, grid: float, own: float, buffer: int, factor: float
+    ) -> float:
+        """The correction before the clamp, the stop rule and the floors.
+
+        Both buffers mean the same thing: how many watts of grid import to
+        aim for. Earlier versions subtracted the buffer in both branches,
+        which made the charging side aim for that many watts of *export*
+        instead, under the same name. A little import is the cheaper way to
+        be wrong: exported energy earns the feed-in rate, while the same
+        energy kept in the battery is worth the import tariff.
+        """
+        if direction is Direction.CHARGE:
+            # grid is negative (export); soak up the surplus, leaving buffer.
+            return (-grid - own + buffer) * factor
+        # grid is positive (import); cover it down to buffer.
+        return (grid + own - buffer) * factor
+
+    def _apply_floors(
+        self,
+        data: dict[str, Any],
+        target: int,
+        cap: int,
+        starting: bool,
+        current_val: int,
+        returning: bool,
+    ) -> int:
+        """Raise a clamped target by the floors that apply, and keep a run alive.
+
+        Three floors, in order: the PV export floor that keeps a full battery's
+        output at the panels it carries (v1.11.0); the one-cycle RUN_FLOOR_W
+        that keeps a running direction from being ended by a single reading of
+        nothing to do (v1.7.5); and the direction's own Min power floor.
+        """
         # PV export at the upper bound (v1.11.0): the output is never asked for
         # less than the panels carry, or the device throttles the MPPTs and
         # clips the harvest. A floor, not a ceiling: the full pack still covers
         # demand above the solar.
         if returning:
             target = max(target, self._return_floor(data, cap))
-
-        current_val = _as_int(data.get(direction.key))
-        if current_val is None:
-            current_val = -1
 
         # A running direction is not ended by one cycle with nothing to do
         # (v1.7.5): right after a short peak the grid shows the export of
@@ -1462,11 +1488,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                 target = min(RUN_FLOOR_W, current_val)
         else:
             self._zero_once = False
-
-        if not starting and direction is Direction.DISCHARGE and current_val > 0:
-            target = self._hold_raise(current_val, target, grid)
-
-        return target, current_val
+        return target
 
     def _book_step(
         self,
