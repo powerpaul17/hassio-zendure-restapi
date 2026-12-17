@@ -279,7 +279,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Only what we set ourselves may be cleared on the way to standby.
         self._owns_limits = False
         self._last_direction: Direction | None = None
-        self._idle_since: Any = None
 
         # The grouped internal state: one small machine per object, each with
         # its own defaults and fields. See controller_state.py.
@@ -1511,7 +1510,6 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self.start_clock.direction = None
             self.stop_state.below_since = None
         self._last_direction = direction if target > 0 else None
-        self._idle_since = None
 
         # Trimming is handed the direction immediately, including on the
         # starting cycle. The first step is deliberately undershot by a

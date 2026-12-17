@@ -63,8 +63,8 @@ def battery(monkeypatch, **values):
     c = make_controller(C.MODE_SMART_MATCHING)
     c.settings = Settings(**values)
     for name, value in {
-        "_hold": 0, "_aside_logged": False, "_idle_since": None,
-        "_commanded": 0, "_idle_flag": False, "start_check": None,
+        "_hold": 0, "_aside_logged": False, "_commanded": 0, "_idle_flag": False,
+        "start_check": None,
         "waiting_for": None, "virtual": False, "_last_direction": C.Direction.DISCHARGE,
         "_owns_limits": True,
     }.items():
