@@ -20,6 +20,8 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
 
+from .control_util import Direction
+
 
 @dataclass
 class StartClock:
@@ -29,7 +31,7 @@ class StartClock:
     mode: str | None = None     # the smart mode last steered
     entry_at: datetime | None = None  # when the smart mode was entered
     since: datetime | None = None     # when the current wait began
-    direction: str | None = None      # the direction the wait asks for
+    direction: Direction | None = None  # the direction the wait asks for
     peak: float = 0.0                 # highest demand of the wait
     wh: float = 0.0                   # grid energy given while the wait ran
     last: datetime | None = None      # when the energy was last added
@@ -43,8 +45,8 @@ class StopState:
     """A running direction whose demand stays under its stop limit."""
 
     below_since: datetime | None = None  # since demand fell under the stop limit
-    below_dir: str | None = None         # the direction that fell under
-    stopped: str | None = None           # the direction this controller stopped itself
+    below_dir: Direction | None = None   # the direction that fell under
+    stopped: Direction | None = None     # the direction this controller stopped itself
     stopped_mode: str | None = None      # the mode it stopped in
 
 
@@ -109,7 +111,7 @@ class BoundsState:
 class TrimState:
     """The trim loop's own bookkeeping and what it learns from the meter."""
 
-    direction: str | None = None         # the direction the mode loop handed over
+    direction: Direction | None = None   # the direction the mode loop handed over
     busy: bool = False                  # a trim step is in flight
     source: str = "none"                # the meter the last trim read
     writes: int = 0                     # trim writes since start

@@ -75,24 +75,24 @@ def test_gate_closes_discharge_when_the_output_is_shut(monkeypatch):
 
 def test_adopt_takes_the_device_direction_over_memory(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
-    c._last_direction = "charge"
-    monkeypatch.setattr(c, "_device_direction", lambda data: "discharge")
+    c._last_direction = C.Direction.CHARGE
+    monkeypatch.setattr(c, "_device_direction", lambda data: C.Direction.DISCHARGE)
 
     c._adopt_device_direction({})
 
-    assert c._last_direction == "discharge" and c._owns_limits is True
+    assert c._last_direction == C.Direction.DISCHARGE and c._owns_limits is True
 
 
 def test_adopt_leaves_a_matching_or_idle_direction(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
-    c._last_direction = "charge"
-    monkeypatch.setattr(c, "_device_direction", lambda data: "charge")
+    c._last_direction = C.Direction.CHARGE
+    monkeypatch.setattr(c, "_device_direction", lambda data: C.Direction.CHARGE)
     c._adopt_device_direction({})
-    assert c._last_direction == "charge" and c._owns_limits is False
+    assert c._last_direction == C.Direction.CHARGE and c._owns_limits is False
 
-    monkeypatch.setattr(c, "_device_direction", lambda data: "none")
+    monkeypatch.setattr(c, "_device_direction", lambda data: None)
     c._adopt_device_direction({})
-    assert c._last_direction == "charge" and c._owns_limits is False
+    assert c._last_direction == C.Direction.CHARGE and c._owns_limits is False
 
 
 # ── _settle_or_report ────────────────────────────────────────────────────
@@ -103,8 +103,8 @@ def test_settle_reports_and_stops_within_the_threshold(monkeypatch):
     c.raise_state.since = None
     c.trim_state.direction = None
 
-    assert run(c._settle_or_report("charge", 100, 105, False, False)) is True
-    assert c.trim_state.direction == "charge"
+    assert run(c._settle_or_report(C.Direction.CHARGE, 100, 105, False, False)) is True
+    assert c.trim_state.direction == Direction.CHARGE
     assert "within 10 W" in c._set_state.call_args.args[1]
 
 
@@ -113,7 +113,7 @@ def test_settle_writes_nothing_when_outside_the_threshold(monkeypatch):
     monkeypatch.setattr(c, "_mode_threshold", lambda: 10)
     c.raise_state.since = None
 
-    assert run(c._settle_or_report("charge", 100, 200, False, False)) is False
+    assert run(c._settle_or_report(C.Direction.CHARGE, 100, 200, False, False)) is False
 
 
 def test_settle_never_swallows_a_start_or_an_end(monkeypatch):
@@ -121,8 +121,8 @@ def test_settle_never_swallows_a_start_or_an_end(monkeypatch):
     monkeypatch.setattr(c, "_mode_threshold", lambda: 10)
     c.raise_state.since = None
 
-    assert run(c._settle_or_report("charge", 100, 100, True, False)) is False, "a start is always written"
-    assert run(c._settle_or_report("charge", 100, 0, False, True)) is False, "an end is always written"
+    assert run(c._settle_or_report(C.Direction.CHARGE, 100, 100, True, False)) is False, "a start is always written"
+    assert run(c._settle_or_report(C.Direction.CHARGE, 100, 0, False, True)) is False, "an end is always written"
 
 
 def test_settle_reports_a_held_discharge(monkeypatch):
@@ -134,8 +134,8 @@ def test_settle_reports_a_held_discharge(monkeypatch):
     monkeypatch.setattr(C.dt_util, "utcnow", lambda: T0 + timedelta(seconds=5))
     c.trim_state.direction = None
 
-    assert run(c._settle_or_report("discharge", 100, 100, False, False)) is True
-    assert c.trim_state.direction == "discharge"
+    assert run(c._settle_or_report(C.Direction.DISCHARGE, 100, 100, False, False)) is True
+    assert c.trim_state.direction == Direction.DISCHARGE
     assert "holds at 100 W" in c._set_state.call_args.args[1]
 
 
@@ -192,14 +192,14 @@ def test_book_step_records_a_start(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
     monkeypatch.setattr(c, "_hold_cycles", lambda: 3)
     c._last_direction = None
-    c.stop_state.stopped = "discharge"
+    c.stop_state.stopped = Direction.DISCHARGE
 
     c._book_step(direction=Direction.CHARGE, target=500, own=-100, grid=-500, starting=True)
 
     assert c.trim_state.pending == 400
     assert c.trim_state.prev_grid == -500
     assert c._hold == 3 and c.stop_state.stopped is None
-    assert c._last_direction == "charge" and c.trim_state.direction == "charge"
+    assert c._last_direction == Direction.CHARGE and c.trim_state.direction == Direction.CHARGE
     assert "starting" in c._set_state.call_args.args[0]
 
 

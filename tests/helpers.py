@@ -76,7 +76,7 @@ def make_controller(mode: str, coordinator: Any | None = None) -> C.ZendureContr
     c.settings.get.side_effect = lambda key, default=None: mode if key == C.OPT_OPERATION_MODE else default
     c._owns_limits = False
     c._standby_sent = False
-    c._last_direction = "none"
+    c._last_direction = None
     # The grouped internal state, one object per small machine (see
     # controller_state.py). A controller built without __init__ has none.
     c.reverse_state = C.ReverseState()

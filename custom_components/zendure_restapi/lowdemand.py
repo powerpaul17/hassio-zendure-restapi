@@ -58,7 +58,7 @@ class LowDemandMixin:
         """Seconds the demand must stay under the limit before a direction stops."""
         return max(0, self.settings.get_int(OPT_STOP_AFTER))
 
-    async def _stop_below(self, data: dict[str, Any], direction: str, raw: float) -> bool:
+    async def _stop_below(self, data: dict[str, Any], direction: Direction, raw: float) -> bool:
         """Stop a running direction whose demand stays under its limit; True when stopped.
 
         The demand is the target before clamp and floor: with the battery
@@ -68,7 +68,7 @@ class LowDemandMixin:
         ~37 W of conversion loss at 145 W). The trim loop is not touched before:
         it follows the low demand until the time is up.
         """
-        limit = self._stop_limit(Direction(direction))
+        limit = self._stop_limit(direction)
         if limit <= 0 or raw >= limit:
             self.stop_state.below_since = None
             self.stop_state.below_dir = None
@@ -83,7 +83,7 @@ class LowDemandMixin:
             return False
         await self._write_many(REST_LIMITS, data)
         self._owns_limits = False
-        self._last_direction = "none"
+        self._last_direction = None
         self.trim_state.direction = None
         self.trim_state.pending = 0.0
         self.stop_state.below_since = None
@@ -131,17 +131,17 @@ class LowDemandMixin:
         the start is exactly as in v1.7.3.
         """
         # Nothing runs here, so nothing is excluded from the wait.
-        self._clock_sample(grid, "none", start_discharge, start_charge, allow_discharge, allow_charge)
+        self._clock_sample(grid, None, start_discharge, start_charge, allow_discharge, allow_charge)
         stopped = self.stop_state.stopped
         if stopped is not None:
-            if self._stop_limit(Direction(stopped)) <= 0 or self.stop_state.stopped_mode != mode:
+            if self._stop_limit(stopped) <= 0 or self.stop_state.stopped_mode != mode:
                 stopped = self.stop_state.stopped = None
         discharge_at = self._start_threshold(Direction.DISCHARGE, start_discharge)
         charge_at = self._start_threshold(Direction.CHARGE, -start_charge)
         if grid > discharge_at and allow_discharge:
-            wanted, demand, threshold = "discharge", grid, discharge_at
+            wanted, demand, threshold = Direction.DISCHARGE, grid, discharge_at
         elif -grid > charge_at and allow_charge:
-            wanted, demand, threshold = "charge", -grid, charge_at
+            wanted, demand, threshold = Direction.CHARGE, -grid, charge_at
         else:
             # A demand that fell back before Start after was up is a skipped
             # peak; the clock counts it on the sample that ends it.
@@ -149,9 +149,9 @@ class LowDemandMixin:
                 # Past the start threshold but not past the stop limit: a start
                 # here would stop again after Stop after.
                 if grid > start_discharge and allow_discharge:
-                    waiting, demand, limit = "discharge", grid, discharge_at
+                    waiting, demand, limit = Direction.DISCHARGE, grid, discharge_at
                 elif grid < start_charge and allow_charge:
-                    waiting, demand, limit = "charge", -grid, charge_at
+                    waiting, demand, limit = Direction.CHARGE, -grid, charge_at
                 else:
                     return False
                 self._set_state(
@@ -159,8 +159,8 @@ class LowDemandMixin:
                     f"{waiting} waits: demand {demand:.0f} W under the start threshold {limit} W",
                 )
                 return True
-            limit = discharge_at if stopped == "discharge" else charge_at
-            demand = grid if stopped == "discharge" else -grid
+            limit = discharge_at if stopped == Direction.DISCHARGE else charge_at
+            demand = grid if stopped == Direction.DISCHARGE else -grid
             self._set_state(
                 "tracking",
                 f"stopped {stopped}: demand {max(0.0, demand):.0f} W, "
@@ -183,9 +183,9 @@ class LowDemandMixin:
     # ── Start after: the clock (v1.9.0) ──────────────────────────────────
 
     def _start_wanted(
-        self, grid: float, running: str, start_discharge: int, start_charge: int,
+        self, grid: float, running: Direction | None, start_discharge: int, start_charge: int,
         allow_discharge: bool, allow_charge: bool,
-    ) -> tuple[str | None, float]:
+    ) -> tuple[Direction | None, float]:
         """The direction the grid asks to start past its start threshold, and how much.
 
         The start settings as _apply_smart has them: start_charge negative.
@@ -196,9 +196,9 @@ class LowDemandMixin:
         discharge_at = self._start_threshold(Direction.DISCHARGE, start_discharge)
         charge_at = self._start_threshold(Direction.CHARGE, -start_charge)
         if grid > discharge_at and allow_discharge:
-            wanted, demand = "discharge", grid
+            wanted, demand = Direction.DISCHARGE, grid
         elif -grid > charge_at and allow_charge:
-            wanted, demand = "charge", -grid
+            wanted, demand = Direction.CHARGE, -grid
         else:
             return None, 0.0
         if wanted == running:
@@ -251,7 +251,7 @@ class LowDemandMixin:
             gate.allow_discharge, gate.allow_charge,
         )
         wanted = self.start_clock.direction
-        if running != "none" or wanted is None or self.start_clock.kicked:
+        if running is not None or wanted is None or self.start_clock.kicked:
             return False
         if self._start_waited(wanted) < self._start_needed(wanted) and not self._entry_start(wanted):
             return False
@@ -259,7 +259,7 @@ class LowDemandMixin:
         return True
 
     def _clock_sample(
-        self, grid: float, running: str, start_discharge: int, start_charge: int,
+        self, grid: float, running: Direction | None, start_discharge: int, start_charge: int,
         allow_discharge: bool, allow_charge: bool,
     ) -> None:
         """One reading for the Start after clock (v1.9.0).
@@ -287,19 +287,19 @@ class LowDemandMixin:
             self.start_clock.peak = 0.0
             self.start_clock.kicked = False
             self.start_clock.jump = False
-            self.start_clock.quiet = running == "none"
+            self.start_clock.quiet = running is None
         self.start_clock.peak = max(self.start_clock.peak, demand)
         # Soft start (v1.9.2): a jump only counts in the first seconds, and a
         # wait during which a direction ran is a change, never a soft start.
         if demand >= RISE_MIN_W and (now - self.start_clock.since).total_seconds() < SOFT_START_S:
             self.start_clock.jump = True
-        if running != "none":
+        if running is not None:
             self.start_clock.quiet = False
         # What the grid gave meanwhile, for the skipped peak should it end so.
         self.start_clock.wh += demand * max(0.0, (now - self.start_clock.last).total_seconds()) / 3600.0
         self.start_clock.last = now
 
-    def _entry_start(self, wanted: str) -> bool:
+    def _entry_start(self, wanted: Direction) -> bool:
         """Whether this wait began with the entry into the smart mode (v1.9.1).
 
         Start after keeps a peak that has just begun off the battery. At the
@@ -313,7 +313,7 @@ class LowDemandMixin:
             return False
         return (self.start_clock.since - self.start_clock.entry_at).total_seconds() < 1.0
 
-    def _start_needed(self, wanted: str) -> float:
+    def _start_needed(self, wanted: Direction) -> float:
         """Seconds this wait has to last before `wanted` starts (v1.9.2).
 
         Start after holds a peak that has just begun off the battery. A peak
@@ -332,7 +332,7 @@ class LowDemandMixin:
             return float(min(after, SOFT_START_S))
         return float(after)
 
-    def _start_waited(self, wanted: str) -> float:
+    def _start_waited(self, wanted: Direction) -> float:
         """Seconds the demand has asked for `wanted` without a break, 0 if it does not."""
         if self.start_clock.since is None or self.start_clock.direction != wanted:
             return 0.0
@@ -377,7 +377,7 @@ class LowDemandMixin:
                 # Counted from RISE_MIN_W only: a held rise of 120 W on a low
                 # base load is not a peak, and a night gave 52 of those.
                 self.measure.on_skipped_peak(
-                    _today(now), "discharge", (now - self.raise_state.since).total_seconds(),
+                    _today(now), Direction.DISCHARGE, (now - self.raise_state.since).total_seconds(),
                     self.raise_state.wh, running=True,
                 )
             self._reset_raise()

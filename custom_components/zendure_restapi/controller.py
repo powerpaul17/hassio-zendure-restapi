@@ -156,7 +156,7 @@ class ControllerState:
     status: str = "idle"
     reason: str = "not started"
     target_power: int = 0
-    direction: str = "none"
+    direction: Direction | None = None
     meter_power: float | None = None
     battery_power: float | None = None
     last_run: Any = None
@@ -278,7 +278,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Whether the limit currently on the device was set by this controller.
         # Only what we set ourselves may be cleared on the way to standby.
         self._owns_limits = False
-        self._last_direction = "none"
+        self._last_direction: Direction | None = None
         self._idle_since: Any = None
 
         # The grouped internal state: one small machine per object, each with
@@ -733,7 +733,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             except (TypeError, ValueError):
                 await self._write(key, 0, data)
         self._owns_limits = False
-        self._last_direction = "none"
+        self._last_direction = None
         self._set_state("blocked", reason, blocked=True)
         _LOGGER.warning("Battery stopped: %s", reason)
 
@@ -801,7 +801,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._standby_sent = True
             _OPEN_LIMITS.discard(self._stop_key())
             self._owns_limits = False
-            self._last_direction = "none"
+            self._last_direction = None
             self._set_state("standby", "stopped and released, now passive")
             return
 
@@ -817,12 +817,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             await self._write_many(REST_LIMITS, data)
             # Both limits are zero, so no direction is running. Leaving the
             # record on the old one kept the rest state from ever firing here.
-            self._last_direction = "none"
+            self._last_direction = None
             self._set_state("manual", "setpoint 0 W")
             return
 
         direction = Direction.of(power > 0)
-        if await self._reverse_guard(data, direction.value):
+        if await self._reverse_guard(data, direction):
             return
 
         cap = self._cap(data, direction)
@@ -832,7 +832,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             "manual",
             f"setpoint {power} W{_refused(data, direction)}",
             target=limit,
-            direction=direction.value,
+            direction=direction,
         )
 
     async def _apply_quick(self, data: dict[str, Any], direction: Direction) -> None:
@@ -843,7 +843,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         to the house, and at the upper bound a full battery with grid return
         on exports its surplus instead of letting the refused charge clip it.
         """
-        if await self._reverse_guard(data, direction.value):
+        if await self._reverse_guard(data, direction):
             return
 
         if direction is Direction.DISCHARGE:
@@ -860,7 +860,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
                 "quick",
                 "discharging (battery full)",
                 target=floor,
-                direction="discharge",
+                direction=Direction.DISCHARGE,
             )
             return
         else:
@@ -871,7 +871,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             "quick",
             f"{'charging' if direction is Direction.CHARGE else 'discharging'} at maximum{_refused(data, direction)}",
             target=cap,
-            direction=direction.value,
+            direction=direction,
         )
 
     async def _apply_smart(self, data: dict[str, Any], mode: str) -> None:
@@ -925,7 +925,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         battery was charging at 3 kW, indefinitely.
         """
         adopted = self._device_direction(data)
-        if adopted != "none" and adopted != self._last_direction:
+        if adopted is not None and adopted != self._last_direction:
             _LOGGER.debug(
                 "adopting device direction %s over remembered %s",
                 adopted, self._last_direction,
@@ -997,7 +997,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self.start_clock.mode = mode
             # Only into a battery at rest: a direction still running ends
             # first, and the other one then waits as any change does.
-            self.start_clock.entry_at = dt_util.utcnow() if self._device_direction(data) == "none" else None
+            self.start_clock.entry_at = dt_util.utcnow() if self._device_direction(data) is None else None
         self._clock_sample(
             grid, self._device_direction(data), gate.start_discharge, gate.start_charge,
             gate.allow_discharge, gate.allow_charge,
@@ -1029,8 +1029,11 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # nothing raising it. The trim loop closes that gap in seconds and
             # cannot, by construction, reverse the direction while doing so.
             running = self._device_direction(ctx.data)
-            allowed = ctx.gate.allow_charge if running == "charge" else ctx.gate.allow_discharge
-            if running != "none" and allowed and self._commanded > 0:
+            allowed = (
+                ctx.gate.allow_charge if running == Direction.CHARGE
+                else ctx.gate.allow_discharge
+            )
+            if running is not None and allowed and self._commanded > 0:
                 self.trim_state.direction = running
 
             # Report first, then count down. The other order announces "0 left"
@@ -1054,21 +1057,21 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         selected.
         """
         forbidden = (
-            (self._last_direction == "discharge" and not ctx.gate.allow_discharge)
-            or (self._last_direction == "charge" and not ctx.gate.allow_charge)
+            (self._last_direction == Direction.DISCHARGE and not ctx.gate.allow_discharge)
+            or (self._last_direction == Direction.CHARGE and not ctx.gate.allow_charge)
         )
         if not forbidden:
             return False
-        await self._write_many(self._rest_limits(ctx.data), ctx.data)
+        await self._write_many(self._rest_limits(ctx.data, self._last_direction), ctx.data)
         self._owns_limits = False
         released = self._last_direction
-        self._last_direction = "none"
-        mode_allows = ctx.gate.mode_charge if released == "charge" else ctx.gate.mode_discharge
+        self._last_direction = None
+        mode_allows = ctx.gate.mode_charge if released == Direction.CHARGE else ctx.gate.mode_discharge
         reason = (
             f"{self._blocked(released)}, limits cleared" if mode_allows
             else f"{released} is not allowed in {ctx.mode}, limits cleared"
         )
-        self._set_state("released", reason, direction="none")
+        self._set_state("released", reason, direction=None)
         return True
 
     async def _balance_running(self, ctx: SmartContext) -> bool:
@@ -1093,12 +1096,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         one.
         """
         running = self._device_direction(ctx.data)
-        quiet_discharge = ctx.idle and running == "discharge"
-        quiet_charge = ctx.idle and running == "charge"
-        if self._last_direction == "discharge" and (not ctx.idle or quiet_discharge):
+        quiet_discharge = ctx.idle and running == Direction.DISCHARGE
+        quiet_charge = ctx.idle and running == Direction.CHARGE
+        if self._last_direction == Direction.DISCHARGE and (not ctx.idle or quiet_discharge):
             await self._smart_step(ctx.data, Direction.DISCHARGE, grid=ctx.grid, own=ctx.own, idle=ctx.idle)
             return True
-        if self._last_direction == "charge" and (not ctx.idle or quiet_charge):
+        if self._last_direction == Direction.CHARGE and (not ctx.idle or quiet_charge):
             await self._smart_step(ctx.data, Direction.CHARGE, grid=ctx.grid, own=ctx.own, idle=ctx.idle)
             return True
         return False
@@ -1113,8 +1116,8 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         next cycle — 98 times in 100 minutes on live hardware. The device
         decides when a direction has ended, by reporting both limits at zero.
         """
-        if self._device_direction(ctx.data) == "none":
-            self._last_direction = "none"
+        if self._device_direction(ctx.data) is None:
+            self._last_direction = None
 
         # PV export at the upper bound (v1.11.0): the pass is a persistent
         # condition (full, grid return on, panels producing), not a grid demand,
@@ -1152,12 +1155,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             # 5 W start threshold, in smart_discharge_only.
             if ctx.grid > ctx.gate.start_discharge and not ctx.gate.allow_discharge:
                 reason = (
-                    f"grid {ctx.grid:.0f} W, {self._blocked('discharge')}" if ctx.gate.mode_discharge
+                    f"grid {ctx.grid:.0f} W, {self._blocked(Direction.DISCHARGE)}" if ctx.gate.mode_discharge
                     else f"grid {ctx.grid:.0f} W, discharging not allowed in {ctx.mode}"
                 )
             elif ctx.grid < ctx.gate.start_charge and not ctx.gate.allow_charge:
                 reason = (
-                    f"grid {ctx.grid:.0f} W, {self._blocked('charge')}" if ctx.gate.mode_charge
+                    f"grid {ctx.grid:.0f} W, {self._blocked(Direction.CHARGE)}" if ctx.gate.mode_charge
                     else f"grid {ctx.grid:.0f} W, charging not allowed in {ctx.mode}"
                 )
             else:
@@ -1215,7 +1218,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """Stop this battery while another one steers on the grid."""
         await self._write_many(REST_LIMITS, data)
         self._owns_limits = False
-        self._last_direction = "none"
+        self._last_direction = None
         self.trim_state.pending = 0.0
         self.trim_state.prev_grid = None
         name = other.port.device_id or "another battery"
@@ -1227,9 +1230,9 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
     def _wrong_way(self, grid: float) -> bool:
         """Whether the grid has crossed zero against the running direction."""
-        if self._last_direction == "discharge":
+        if self._last_direction == Direction.DISCHARGE:
             return grid < 0
-        if self._last_direction == "charge":
+        if self._last_direction == Direction.CHARGE:
             return grid > 0
         return False
 
@@ -1260,7 +1263,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             return 1
         return max(1, round(delay / seconds))
 
-    async def _reverse_guard(self, data: dict[str, Any], wanted: str) -> bool:
+    async def _reverse_guard(self, data: dict[str, Any], wanted: Direction) -> bool:
         """Hold a reversal for the configured time. True means: wait.
 
         Some inverters dislike going straight from full charge to full
@@ -1286,12 +1289,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # from" would end the pause on the very next cycle.
         if self.reverse_state.until is None:
             current = self._device_direction(data)
-            if current in ("none", wanted):
+            if current is None or current is wanted:
                 return False
 
             await self._write_many(REST_LIMITS, data)
             self._owns_limits = False
-            self._last_direction = "none"
+            self._last_direction = None
             self.reverse_state.until = now + timedelta(seconds=delay)
             _LOGGER.debug(
                 "reversal %s -> %s: cleared both limits, pausing %ss",
@@ -1303,7 +1306,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._set_state(
                 "reversing",
                 f"pausing {remaining:.0f}s before {wanted}",
-                direction="none",
+                direction=None,
             )
             return True
 
@@ -1311,7 +1314,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         _LOGGER.debug("reversal pause elapsed, %s may start", wanted)
         return False
 
-    def _device_direction(self, data: dict[str, Any]) -> str:
+    def _device_direction(self, data: dict[str, Any]) -> Direction | None:
         """Which direction the device is actually set to, right now.
 
         Internal memory of the last direction is not the same thing. After a
@@ -1322,10 +1325,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         while it is still executing that very limit.
         """
         if (_as_int(data.get("outputLimit")) or 0) > 0:
-            return "discharge"
+            return Direction.DISCHARGE
         if (_as_int(data.get("inputLimit")) or 0) > 0:
-            return "charge"
-        return "none"
+            return Direction.CHARGE
+        return None
 
     def _is_idle(self, data: dict[str, Any], own: float) -> bool:
         """Whether a direction change is safe right now.
@@ -1376,14 +1379,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """Compute and apply one correction."""
         # Whether this is a genuine direction change is a property of the
         # device, not of what this controller remembers doing.
-        starting = self._device_direction(data) != direction.value
+        starting = self._device_direction(data) != direction
 
         if starting and not idle:
             # A direction change while the battery is still moving power would
             # be acting on a reading that already includes the old direction.
             self._set_state(
                 "waiting",
-                f"battery at {own:.0f} W, waiting for idle before {direction.value}",
+                f"battery at {own:.0f} W, waiting for idle before {direction}",
             )
             return
 
@@ -1396,12 +1399,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # above the run floor, the step from the floor to 0 would count as
         # settled and the small limit would stay.
         ending = target <= 0 < current_val
-        if await self._settle_or_report(direction.value, current_val, target, starting, ending):
+        if await self._settle_or_report(direction, current_val, target, starting, ending):
             return
 
         await self._write_direction(data, direction.ac_mode, target, key=direction.key)
 
-        if starting and await self._reverse_guard(data, direction.value):
+        if starting and await self._reverse_guard(data, direction):
             return
 
         self._book_step(direction, target, own, grid, starting)
@@ -1437,7 +1440,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # A discharge exporting PV is held by its floor, not by demand, so the
         # stop rule does not apply to it (v1.11.0).
         returning = direction is Direction.DISCHARGE and self.return_state.active
-        if not starting and not returning and await self._stop_below(data, direction.value, raw):
+        if not starting and not returning and await self._stop_below(data, direction, raw):
             return None
 
         target = int(_clamp(raw, 0, cap))
@@ -1513,7 +1516,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self.start_clock.since = None
             self.start_clock.direction = None
             self.stop_state.below_since = None
-        self._last_direction = direction.value if target > 0 else "none"
+        self._last_direction = direction if target > 0 else None
         self._idle_since = None
 
         # Trimming is handed the direction immediately, including on the
@@ -1524,18 +1527,18 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # with the trim loop never enabled. What made this unsafe before was
         # acting on a reading that predates the write; that is now refused in
         # _trim rather than avoided by standing still.
-        self.trim_state.direction = direction.value if target > 0 else None
+        self.trim_state.direction = direction if target > 0 else None
 
         factor = CONTROL_FACTOR_START if starting else CONTROL_FACTOR_BALANCE
         self._set_state(
             "starting" if starting else "balancing",
             f"grid {grid:.0f} W, battery {own:.0f} W, factor {factor}",
             target=target,
-            direction=direction.value,
+            direction=direction,
         )
 
     async def _settle_or_report(
-        self, direction: str, current_val: int, target: int, starting: bool, ending: bool
+        self, direction: Direction, current_val: int, target: int, starting: bool, ending: bool
     ) -> bool:
         """Report a settled direction, or a discharge held by Raise after.
 
@@ -1612,7 +1615,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         means "we currently hold a nonzero limit" — it goes False on every
         path that winds a direction down, including the ones this controller
         performs itself, so it can never be True at the same moment both
-        limits read zero. `_last_direction == "none"` is the flag that
+        limits read zero. `_last_direction is None` is the flag that
         already answers the right question: it is set on exactly the paths
         where this controller itself considers no direction to be running
         (start-up, fail-safe, standby entry, a reversal pause, a forbidden
@@ -1625,7 +1628,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         both limits at zero, and no rest was ever entered.
         """
         idle = (
-            self._last_direction == "none"
+            self._last_direction is None
             and (_as_int(data.get("inputLimit")) or 0) == 0
             and (_as_int(data.get("outputLimit")) or 0) == 0
         )
@@ -2097,7 +2100,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         self._restore = None
         self._standby_sent = True
         self._owns_limits = False
-        self._last_direction = "none"
+        self._last_direction = None
         if restore.get("inputLimit", 0) <= 0 and restore.get("outputLimit", 0) <= 0:
             _OPEN_LIMITS.discard(self._stop_key())
         self._set_state(
@@ -2341,7 +2344,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         status: str,
         reason: str,
         target: int = 0,
-        direction: str = "none",
+        direction: Direction | None = None,
         blocked: bool = False,
     ) -> None:
         # SOC protection that waits, for a cheaper quarter or for the sun, says
@@ -2349,18 +2352,20 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # that runs meanwhile would otherwise hide why nothing charges.
         if self.protect_state.note and status != "protecting" and self.protect_state.note not in reason:
             reason = f"{reason}; {self.protect_state.note}"
-        if self.pass_state.active and direction == "discharge":
+        if self.pass_state.active and direction == Direction.DISCHARGE:
             reason = f"{reason}; {self._passing_reason()}"
-        if self.return_state.active and direction == "discharge":
+        if self.return_state.active and direction == Direction.DISCHARGE:
             reason = f"{reason}; {self._returning_reason()}"
         self.state.status = status
         self.state.reason = reason
         self.state.target_power = target
-        self.state.direction = direction
+        # The status entity and the dashboard read a plain string: no direction
+        # is "none", a running one is its own name.
+        self.state.direction = direction if direction is not None else "none"
         self.state.blocked = blocked
         self.state.attributes = {
             "reason": reason,
-            "direction": direction,
+            "direction": self.state.direction,
             "target_power": target,
             "meter_power": self.state.meter_power,
             "battery_power": self.state.battery_power,
@@ -2368,7 +2373,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             "mode": self.settings.get(OPT_OPERATION_MODE),
             "idle": self._idle_flag,
             "commanded_limit": self._commanded,
-            "last_direction": self._last_direction,
+            "last_direction": self._last_direction or "none",
             "writes_enabled": self.settings.get(OPT_OPERATION_MODE) != MODE_STANDBY,
             "trim_direction": self.trim_state.direction or "none",
             "trim_writes": self.trim_state.writes,

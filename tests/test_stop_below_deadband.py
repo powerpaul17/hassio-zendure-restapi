@@ -65,7 +65,7 @@ def battery(monkeypatch, **values):
     for name, value in {
         "_hold": 0, "_aside_logged": False, "_idle_since": None,
         "_commanded": 0, "_idle_flag": False, "start_check": None,
-        "waiting_for": None, "virtual": False, "_last_direction": "discharge",
+        "waiting_for": None, "virtual": False, "_last_direction": C.Direction.DISCHARGE,
         "_owns_limits": True,
     }.items():
         setattr(c, name, value)
@@ -112,7 +112,7 @@ def test_discharging_40_w_under_a_50_w_limit_stops_after_stop_after(monkeypatch)
     assert data["outputLimit"] == 40, "runs on until Stop after is up"
     cycle(c, data)
     assert data["outputLimit"] == 0 and data["inputLimit"] == 0
-    assert c.stop_state.stopped == "discharge"
+    assert c.stop_state.stopped == C.Direction.DISCHARGE
 
 
 def test_discharging_59_w_with_a_little_import_stops_as_well(monkeypatch):
@@ -122,7 +122,7 @@ def test_discharging_59_w_with_a_little_import_stops_as_well(monkeypatch):
     for _ in range(4):
         cycle(c, data)
         clock.advance(10)
-    assert c.stop_state.stopped == "discharge" and data["outputLimit"] == 0
+    assert c.stop_state.stopped == C.Direction.DISCHARGE and data["outputLimit"] == 0
 
 
 def test_above_the_deadband_nothing_changes(monkeypatch):
@@ -137,13 +137,13 @@ def test_above_the_deadband_nothing_changes(monkeypatch):
 
 def test_charging_50_w_under_an_80_w_limit_stops(monkeypatch):
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(50)
     feed.grid, feed.own = 0.0, -50.0
     for _ in range(4):
         cycle(c, data)
         clock.advance(10)
-    assert c.stop_state.stopped == "charge" and data["inputLimit"] == 0
+    assert c.stop_state.stopped == C.Direction.CHARGE and data["inputLimit"] == 0
 
 
 def test_a_running_battery_under_the_deadband_is_no_skipped_peak(monkeypatch):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from homeassistant.util import dt as dt_util
@@ -28,13 +28,19 @@ def _as_int(value: Any) -> int | None:
         return None
 
 
-class Direction(Enum):
+class Direction(StrEnum):
     """Charge or discharge: the one axis every controller decision runs on.
 
     The controller used to thread a bare ``charging`` bool through every
     method and translate it through four helpers (``_direction``, ``_limit_key``,
     ``_ac_mode``, ``_pick``). Bundling the flag with what it derives lets a
     branch read as "for this direction" instead of "if charging, pick A else B".
+
+    It is a ``StrEnum``, so its members compare, hash and format as the plain
+    strings ``"charge"``/``"discharge"`` the device, the state machines, the
+    trace and the tests all use. "No direction running" is ``None``, not a
+    third member: a direction is one of exactly two, and an absent one is the
+    absence of the choice rather than a value on the same axis.
     """
 
     CHARGE = "charge"

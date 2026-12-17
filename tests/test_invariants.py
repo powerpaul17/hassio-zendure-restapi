@@ -72,7 +72,7 @@ def test_the_first_smart_controller_takes_the_grid_and_the_second_stands_aside()
 
     keys = {key for request in sent(second) for key, _ in request}
     assert {"inputLimit", "outputLimit"} <= keys, "the standing-aside battery is stopped"
-    assert second._last_direction == "none"
+    assert second._last_direction is None
     assert second._set_state.call_args.kwargs.get("blocked") is True
 
 
@@ -105,7 +105,7 @@ def test_standby_writes_once_then_is_passive():
 
 def test_rest_hands_the_flag_back_once():
     c = make_controller(C.MODE_SMART_MATCHING, make_coordinator())
-    c._last_direction = "none"
+    c._last_direction = None
     data = {"inputLimit": 0, "outputLimit": 0, "smartMode": 1}
     c.rest_state.since = C.dt_util.utcnow() - timedelta(seconds=C.CONTROL_REST_MIN_SECONDS + 1)
 
@@ -126,8 +126,8 @@ def test_the_trim_loop_only_writes_the_running_direction(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING, make_coordinator())
     c._busy = False
     c._source_used = "zendure"
-    c._last_direction = "discharge"
-    c.trim_state.direction = "discharge"
+    c._last_direction = C.Direction.DISCHARGE
+    c.trim_state.direction = C.Direction.DISCHARGE
     c.trim_state.source = "zendure"
     c.coordinator.data = {"outputLimit": 500, "inputLimit": 0, "smartMode": 1,
                           "acMode": C.AC_MODE_DISCHARGE}
@@ -147,7 +147,7 @@ def test_the_trim_loop_only_writes_the_running_direction(monkeypatch):
     run(c.async_trim())
 
     assert written == ["outputLimit"], "trim touches only the running direction's limit"
-    assert c._last_direction == "discharge", "and never the remembered direction"
+    assert c._last_direction == C.Direction.DISCHARGE, "and never the remembered direction"
 
 
 # ── A dead meter stops the battery ───────────────────────────────────────────
@@ -160,7 +160,7 @@ def test_a_dead_meter_stops_the_battery():
 
     pairs = {kv for request in sent(c) for kv in request}
     assert ("inputLimit", 0) in pairs and ("outputLimit", 0) in pairs, "both limits go to zero"
-    assert c._last_direction == "none"
+    assert c._last_direction is None
     assert c.trim_state.direction is None
     assert c.trim_state.pending == 0.0
     assert c._set_state.call_args.args == ("blocked", "no valid meter reading")

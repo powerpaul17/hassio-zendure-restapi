@@ -213,7 +213,7 @@ def controller(**values):
     c._aside_logged = False
     c._commanded = 0
     c._idle_flag = False
-    c._last_direction = "none"
+    c._last_direction = None
     c._owns_limits = False
     c.stop_state.below_since = None
     c.stop_state.below_dir = None

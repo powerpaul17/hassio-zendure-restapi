@@ -56,7 +56,7 @@ def controller(monkeypatch, **values):
     c.stop_state.stopped_mode = None
     c.start_clock.since = None
     c.start_clock.direction = None
-    c.trim_state.direction = "discharge"
+    c.trim_state.direction = C.Direction.DISCHARGE
     c.trim_state.pending = 0.0
     clock = Clock()
     monkeypatch.setattr(C.dt_util, "utcnow", clock)
@@ -73,7 +73,7 @@ DATA = {"smartMode": 1, "inputLimit": 0, "outputLimit": 60, "acMode": C.AC_MODE_
 def test_off_by_default_writes_nothing(monkeypatch):
     c, clock = controller(monkeypatch)
     for _ in range(10):
-        assert run(c._stop_below(dict(DATA), "discharge", 20)) is False
+        assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 20)) is False
         clock.advance(10)
     assert sent(c) == []
     assert c.stop_state.stopped is None
@@ -81,40 +81,40 @@ def test_off_by_default_writes_nothing(monkeypatch):
 
 def test_stops_after_the_time_with_both_limits_in_one_request(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
-    assert run(c._stop_below(dict(DATA), "discharge", 60)) is False
+    assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 60)) is False
     clock.advance(20)
-    assert run(c._stop_below(dict(DATA), "discharge", 60)) is False
+    assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 60)) is False
     assert sent(c) == [], "the trim loop follows the low demand until the time is up"
     clock.advance(10)
-    assert run(c._stop_below(dict(DATA), "discharge", 60)) is True
+    assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 60)) is True
     assert sent(c) == [[("outputLimit", 0)]], "the limit already at 0 is skipped"
-    assert c.stop_state.stopped == "discharge"
-    assert c._last_direction == "none" and c.trim_state.direction is None and not c._owns_limits
+    assert c.stop_state.stopped == C.Direction.DISCHARGE
+    assert c._last_direction is None and c.trim_state.direction is None and not c._owns_limits
 
 
 def test_demand_back_above_the_limit_starts_the_time_again(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
-    run(c._stop_below(dict(DATA), "discharge", 60))
+    run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 60))
     clock.advance(20)
-    assert run(c._stop_below(dict(DATA), "discharge", 150)) is False
+    assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 150)) is False
     clock.advance(10)
-    assert run(c._stop_below(dict(DATA), "discharge", 60)) is False
+    assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 60)) is False
     clock.advance(20)
-    assert run(c._stop_below(dict(DATA), "discharge", 60)) is False
+    assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 60)) is False
     assert sent(c) == []
 
 
 def test_zero_seconds_stops_at_once_and_the_limit_is_per_direction(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_CHARGE_BELOW: 100, C.OPT_STOP_AFTER: 0})
-    assert run(c._stop_below(dict(DATA), "discharge", 60)) is False, "no limit for discharging"
+    assert run(c._stop_below(dict(DATA), C.Direction.DISCHARGE, 60)) is False, "no limit for discharging"
     charging = {"smartMode": 1, "inputLimit": 60, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
-    assert run(c._stop_below(charging, "charge", 60)) is True
+    assert run(c._stop_below(charging, C.Direction.CHARGE, 60)) is True
     assert sent(c) == [[("inputLimit", 0)]]
 
 
 def test_after_a_stop_a_short_peak_does_not_start_it_again(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
-    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
     # 2.4 kW for 11 s, measured every half hour on a quiet night
     assert run(c._hold_start(2400, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
@@ -128,7 +128,7 @@ def test_after_a_stop_a_short_peak_does_not_start_it_again(monkeypatch):
 
 def test_starts_again_after_the_time_above_the_larger_threshold(monkeypatch):
     c, clock = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100})
-    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
     # the start threshold of 150 W is above the stop limit: 120 W is not enough
     assert run(c._hold_start(120, C.MODE_SMART_MATCHING, 150, -5, True, True)) is True
     assert c.start_clock.since is None
@@ -139,18 +139,18 @@ def test_starts_again_after_the_time_above_the_larger_threshold(monkeypatch):
 
 def test_the_other_direction_starts_as_any_start_does(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
-    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
     assert run(c._hold_start(-50, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
 
 
 def test_a_changed_mode_or_a_limit_back_at_zero_ends_the_stop(monkeypatch):
     c, _ = controller(monkeypatch, **{C.OPT_STOP_DISCHARGE_BELOW: 100, C.OPT_START_AFTER: 0})
-    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_DISCHARGE
+    c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_DISCHARGE
     # the stop of its own ends; a start still needs the demand past the stop limit
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is True
     assert c.stop_state.stopped is None
     assert run(c._hold_start(150, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
-    c.stop_state.stopped, c.stop_state.stopped_mode = "discharge", C.MODE_SMART_MATCHING
+    c.stop_state.stopped, c.stop_state.stopped_mode = C.Direction.DISCHARGE, C.MODE_SMART_MATCHING
     c.settings.values[C.OPT_STOP_DISCHARGE_BELOW] = 0
     assert run(c._hold_start(80, C.MODE_SMART_MATCHING, 5, -5, True, True)) is False
     assert c.stop_state.stopped is None

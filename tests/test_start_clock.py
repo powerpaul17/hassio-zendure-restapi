@@ -30,11 +30,11 @@ def reasons(c):
 
 def test_a_peak_while_charging_leaves_no_clock_behind(monkeypatch):
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(400)
     feed.grid, feed.own = 2000.0, -400.0          # a kettle while the sun charges
     cycle(c, data)
-    assert c.start_clock.direction == "discharge", "the wait runs while a direction runs"
+    assert c.start_clock.direction == C.Direction.DISCHARGE, "the wait runs while a direction runs"
     for _ in range(9):
         clock.advance(1)
         tick(c, data)
@@ -57,12 +57,12 @@ def test_a_peak_while_charging_leaves_no_clock_behind(monkeypatch):
     feed.grid = 80.0
     cycle(c, data)
     assert data["outputLimit"] == 0, "no discharge on a single sample"
-    assert c._start_waited("discharge") == 0.0, "the wait starts now, not five minutes ago"
+    assert c._start_waited(C.Direction.DISCHARGE) == 0.0, "the wait starts now, not five minutes ago"
 
 
 def test_a_quiet_charge_under_import_is_balanced_and_ends(monkeypatch):
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(30)
     feed.grid, feed.own = 40.0, -30.0
     for _ in range(2):
@@ -85,7 +85,7 @@ def test_a_quiet_discharge_under_export_is_balanced_and_ends(monkeypatch):
 
 def test_a_quiet_charge_gives_way_only_after_start_after(monkeypatch):
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(30)
     feed.grid, feed.own = 80.0, -30.0             # sunset: the house asks 80 W
     cycle(c, data)
@@ -152,7 +152,7 @@ def test_the_start_comes_on_the_sample_the_wait_is_over(monkeypatch):
     from unittest.mock import AsyncMock
 
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "none"
+    c._last_direction = None
     data = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
     feed.grid, feed.own = 3.0, 0.0
     cycle(c, data)                                # entering the mode, nothing asked
@@ -172,7 +172,7 @@ def test_start_after_zero_starts_on_the_first_sample(monkeypatch):
     from unittest.mock import AsyncMock
 
     c, clock, feed = battery(monkeypatch, **{C.OPT_START_AFTER: 0})
-    c._last_direction = "none"
+    c._last_direction = None
     data = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
     feed.grid, feed.own = 3.0, 0.0
     cycle(c, data)
@@ -187,7 +187,7 @@ def test_no_start_on_a_sample_while_a_direction_runs(monkeypatch):
     from unittest.mock import AsyncMock
 
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(400)
     feed.grid, feed.own = 2000.0, -400.0
     cycle(c, data)
@@ -200,14 +200,14 @@ def test_no_start_on_a_sample_while_a_direction_runs(monkeypatch):
 
 def test_a_meter_without_a_reading_clears_the_clock(monkeypatch):
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "none"
+    c._last_direction = None
     data = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
     feed.grid, feed.own = 3.0, 0.0
     cycle(c, data)                                # entering the mode, nothing asked
     clock.advance(1)
     feed.grid = 400.0
     cycle(c, data)
-    assert c.start_clock.direction == "discharge"
+    assert c.start_clock.direction == C.Direction.DISCHARGE
     c._meter_power = lambda: None
     clock.advance(1)
     tick(c, data)
@@ -216,14 +216,14 @@ def test_a_meter_without_a_reading_clears_the_clock(monkeypatch):
 
 def test_the_clock_is_kept_only_while_a_smart_mode_steers(monkeypatch):
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "none"
+    c._last_direction = None
     data = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
     feed.grid, feed.own = 3.0, 0.0
     cycle(c, data)                                # entering the mode, nothing asked
     clock.advance(1)
     feed.grid = 400.0
     cycle(c, data)
-    assert c.start_clock.direction == "discharge"
+    assert c.start_clock.direction == C.Direction.DISCHARGE
     c.start_clock.active = False                       # as _run says before any other mode
     clock.advance(1)
     tick(c, data)
@@ -232,7 +232,7 @@ def test_the_clock_is_kept_only_while_a_smart_mode_steers(monkeypatch):
 
 def test_in_smart_charge_only_a_quiet_charge_ends_and_nothing_waits(monkeypatch):
     c, clock, feed = battery(monkeypatch, **{C.OPT_OPERATION_MODE: C.MODE_SMART_CHARGE})
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(30)
     feed.grid, feed.own = 80.0, -30.0
     for _ in range(4):
@@ -251,7 +251,7 @@ def test_a_pass_through_waits_out_start_after(monkeypatch):
     from unittest.mock import AsyncMock
 
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "none"
+    c._last_direction = None
     c._bounds = lambda data: (False, True)               # sitting on the lower bound
     data = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0,
             "acMode": C.AC_MODE_CHARGE, "solarInputPower": 500}

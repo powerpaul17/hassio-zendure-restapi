@@ -26,7 +26,7 @@ def run(monkeypatch, raise_after=15, **values):
 def trim(c, data):
     c._source_used = c.trim_state.source = "test"
     c.trim_state.writes = getattr(c, "_trim_writes", 0)
-    c.trim_state.direction = "discharge" if data["outputLimit"] else "charge"
+    c.trim_state.direction = C.Direction.DISCHARGE if data["outputLimit"] else C.Direction.CHARGE
     c.coordinator.data = data
     asyncio.run(c._trim())
 
@@ -92,7 +92,7 @@ def test_raise_after_zero_follows_at_once_as_before(monkeypatch):
 
 def test_charging_is_not_held(monkeypatch):
     c, clock, feed = run(monkeypatch)
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(300)
     feed.grid, feed.own = -1500.0, -300.0    # a sunny spell: taken at once
     cycle(c, data)
@@ -185,7 +185,7 @@ def test_a_small_rise_and_a_charging_rise_are_no_followed_peaks(monkeypatch):
         feed.grid = grid
         trim(c, data)
     assert c.measure.followed_peaks == 0
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = charging(300)
     feed.grid = -5.0
     trim(c, data)

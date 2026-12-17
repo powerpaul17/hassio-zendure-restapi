@@ -30,7 +30,7 @@ def _recorded(c):
 def test_starting_reports_the_grid_and_battery_watts(monkeypatch):
     c = make_controller(C.MODE_SMART_MATCHING)
     monkeypatch.setattr(c, "_hold_cycles", lambda: 0)
-    c._last_direction = "none"
+    c._last_direction = None
 
     c._book_step(C.Direction.DISCHARGE, target=800, own=-50, grid=750, starting=True)
 
@@ -45,7 +45,7 @@ def test_settle_reports_the_held_limit_and_threshold(monkeypatch):
     monkeypatch.setattr(c, "_mode_threshold", lambda: 10)
     c.raise_state.since = None
 
-    assert run(c._settle_or_report("charge", 100, 105, False, False)) is True
+    assert run(c._settle_or_report(C.Direction.CHARGE, 100, 105, False, False)) is True
     assert _recorded(c) == {
         "status": "tracking",
         "reason": "charge at 100 W, within 10 W",

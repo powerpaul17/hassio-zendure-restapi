@@ -82,12 +82,12 @@ def test_start_after_zero_starts_at_once_as_before(monkeypatch):
 
 def test_a_change_from_a_running_direction_waits_start_after(monkeypatch):
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "charge"
+    c._last_direction = C.Direction.CHARGE
     data = {"smartMode": 1, "inputLimit": 30, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
     feed.grid, feed.own = 80.0, -30.0             # sunset: a quiet charge, the house asks 80 W
     cycle(c, data)
-    assert c.start_clock.direction == "discharge" and not c.start_clock.quiet
-    assert c._start_needed("discharge") == 30.0, "a change, not a start from standstill"
+    assert c.start_clock.direction == C.Direction.DISCHARGE and not c.start_clock.quiet
+    assert c._start_needed(C.Direction.DISCHARGE) == 30.0, "a change, not a start from standstill"
 
 
 def test_the_soft_start_comes_on_the_sample(monkeypatch):
@@ -96,7 +96,7 @@ def test_the_soft_start_comes_on_the_sample(monkeypatch):
     from .test_start_clock import trim_sample
 
     c, clock, feed = battery(monkeypatch)
-    c._last_direction = "none"
+    c._last_direction = None
     data = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
     feed.grid, feed.own = 3.0, 0.0
     cycle(c, data)                                # entering the mode, nothing asked

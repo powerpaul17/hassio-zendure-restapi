@@ -59,7 +59,7 @@ def test_the_status_says_where_it_opens_again():
     c.coordinator.data = data(11)
     c._bounds(data(10, soc_limit=2))
     c._bounds(data(11))
-    assert c._blocked("discharge").endswith("discharges again from 15 %")
+    assert c._blocked(C.Direction.DISCHARGE).endswith("discharges again from 15 %")
 
 
 def test_the_devices_own_charge_limit_at_empty_is_left_alone():

@@ -46,8 +46,8 @@ SOC_LIMIT_UPPER = 1
 SOC_LIMIT_LOWER = 2
 
 SOC_BLOCKED = {
-    "charge": "charging blocked: battery full (upper limit)",
-    "discharge": "discharging blocked: battery empty (lower limit)",
+    Direction.CHARGE: "charging blocked: battery full (upper limit)",
+    Direction.DISCHARGE: "discharging blocked: battery empty (lower limit)",
 }
 
 
@@ -138,7 +138,7 @@ class ProtectionMixin:
             if self.protect_state.note is not None:
                 return False
 
-        if await self._reverse_guard(data, "charge"):
+        if await self._reverse_guard(data, Direction.CHARGE):
             return True
 
         self.protect_state.protecting = True
@@ -150,7 +150,7 @@ class ProtectionMixin:
             f"SOC {soc:g}% under {target:g}% (floor {floor:g}% + {SOC_REARM_POINTS}), charging"
             + (f"; {self.protect_state.why}" if self.protect_state.why else ""),
             target=limit,
-            direction="charge",
+            direction=Direction.CHARGE,
         )
         return True
 
@@ -407,21 +407,21 @@ class ProtectionMixin:
         empty = empty or self.bounds_state.empty_latch
         return full, empty
 
-    def _blocked(self, direction: str) -> str:
+    def _blocked(self, direction: Direction) -> str:
         """Why a direction is closed, with where it opens again while held past the device."""
         text = SOC_BLOCKED[direction]
         data = self.port.snapshot or {}
-        if direction == "discharge" and self.bounds_state.empty_latch:
+        if direction == Direction.DISCHARGE and self.bounds_state.empty_latch:
             floor = _soc_percent(data, "minSoc", 0.1)
             if floor is not None:
                 text += f", discharges again from {floor + SOC_REARM_POINTS:g} %"
-        if direction == "charge" and self.bounds_state.full_latch:
+        if direction == Direction.CHARGE and self.bounds_state.full_latch:
             ceiling = _soc_percent(data, "socSet", 0.1)
             if ceiling is not None:
                 text += f", charges again below {ceiling - SOC_REARM_POINTS:g} %"
         return text
 
-    def _rest_limits(self, data: dict[str, Any], direction: str = "none") -> list[tuple[str, int]]:
+    def _rest_limits(self, data: dict[str, Any], direction: Direction | None = None) -> list[tuple[str, int]]:
         """Both limits to 0, except a small charge limit the device set itself
         at its lower bound (its own SOC protection): writing 0 against it every
         cycle only fights the device (v1.7.5). A limit of that size that this
@@ -429,7 +429,7 @@ class ProtectionMixin:
         a battery whose small charge was ended by its group would otherwise
         keep charging at its lower bound."""
         items = list(REST_LIMITS)
-        if direction != "charge" and _soc_bounds(data)[1]:
+        if direction != Direction.CHARGE and _soc_bounds(data)[1]:
             held = _as_int(data.get("inputLimit")) or 0
             ours = any(w[0] == held for w in self._last_written.get("inputLimit", ()))
             if 0 < held <= DEVICE_SELF_CHARGE_W and not ours:
