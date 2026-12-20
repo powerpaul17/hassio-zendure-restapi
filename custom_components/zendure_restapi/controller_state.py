@@ -111,7 +111,7 @@ class BoundsState:
 class TrimState:
     """The trim loop's own bookkeeping and what it learns from the meter."""
 
-    direction: Direction | None = None   # the direction the mode loop handed over
+    direction: Direction | None = None   # the direction the mode loop passed on
     busy: bool = False                  # a trim step is in flight
     source: str = "none"                # the meter the last trim read
     writes: int = 0                     # trim writes since start
@@ -125,7 +125,7 @@ class TrimState:
 
 @dataclass
 class RestState:
-    """Resting: both own limits at zero, the flash-write flag handed back."""
+    """Resting: both own limits at zero, the flash-write flag returned."""
 
     since: datetime | None = None  # when the pair was first seen at zero
     resting: bool = False         # the flag has already been released

@@ -198,7 +198,7 @@ class ZendureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_ha_meter(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """A meter already in Home Assistant: a whole device, or sensors chosen by hand."""
+        """A meter already in Home Assistant: a whole device, or sensors chosen manually."""
         return self.async_show_menu(step_id="ha_meter", menu_options=["ha_device", "ha_sensor"])
 
     # ── Price control ────────────────────────────────────────────────────
@@ -772,7 +772,7 @@ class ZendureOptionsFlow(config_entries.OptionsFlow):
             )
         }
         # A battery can ask for the dashboard later; it is created once and an
-        # existing one is left alone.
+        # existing one is left unchanged.
         if battery:
             # Solar from outside the device, for the dashboard (v1.6.6).
             for key, device_class in ((OPT_SOLAR_POWER, "power"), (OPT_SOLAR_ENERGY, "energy")):

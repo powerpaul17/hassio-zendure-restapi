@@ -78,7 +78,7 @@ def test_ignore_removes_the_repair_and_writes_nothing(monkeypatch, issues):
     assert sent(c) == [], "ignoring writes nothing to the battery"
 
 
-def test_ignored_the_repair_stays_away_in_standby(monkeypatch, issues):
+def test_ignored_the_repair_is_absent_in_standby(monkeypatch, issues):
     created, _ = issues
     c = _battery(FakeSettings(**{OPT_STALE_IGNORED: True}))
     for seconds in (0, STALE_LIMIT_S, 3 * STALE_LIMIT_S):

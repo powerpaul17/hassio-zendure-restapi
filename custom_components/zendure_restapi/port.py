@@ -8,7 +8,7 @@ The integration holds two jobs that change for different reasons:
 * **The regulation.** Decide a mode, a direction, a limit, a pause. Nothing
   in there knows HTTP, JSON or the 512 byte receive buffer.
 
-``BatteryPort`` is the line between them. A controller is handed a port and
+``BatteryPort`` is the line between them. A controller is passed a port and
 nothing else: it reads ``snapshot`` and writes through ``write_property`` /
 ``write_properties``. Everything below the port is the device's business,
 everything above it the controller's.
@@ -141,7 +141,7 @@ class BatteryPort(Protocol):
 class LocalBatteryPort:
     """``BatteryPort`` for a device in this integration's own config entry.
 
-    Thin on purpose: every method is one call on the coordinator or its API.
+    Deliberately thin: every method is one call on the coordinator or its API.
     Whatever policy the coordinator applies (one property per write, the 512
     byte check, the serial number in the body) stays where it is.
     """

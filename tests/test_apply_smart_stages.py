@@ -155,7 +155,7 @@ def _smart_step_controller(monkeypatch, **settings):
     return c
 
 
-def test_compute_target_soaks_up_export_when_charging(monkeypatch):
+def test_compute_target_charges_from_export_when_charging(monkeypatch):
     c = _smart_step_controller(monkeypatch)
     data = {"inputLimit": 400, "outputLimit": 0}
 

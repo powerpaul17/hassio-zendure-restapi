@@ -1,4 +1,4 @@
-"""Adaptive trim threshold: on a noisy meter the trim loop stops chasing the noise (v1.8.4).
+"""Adaptive trim threshold: on a noisy meter the trim loop stops tracking the noise (v1.8.4).
 
 The trim loop ignores a step smaller than twice the meter's median step per
 sample over the last 300 samples, once 60 are in; Trim threshold stays the

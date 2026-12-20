@@ -106,11 +106,11 @@ class ProtectionMixin:
             self._stand_down()
             return False
         if mode in (MODE_QUICK_DISCHARGE, MODE_MANUAL):
-            # Explicit user intent; protection would fight the operator.
+            # Explicit user intent; protection would counteract the operator.
             self._stand_down()
             return False
         if mode == MODE_STANDBY:
-            # Standby means hands off, and a protection that still writes would
+            # Standby means passive, and a protection that still writes would
             # make that a lie. The device guards its own floor regardless.
             self._stand_down()
             return False
@@ -123,7 +123,7 @@ class ProtectionMixin:
         # Charge from under the floor to the floor + SOC_REARM_POINTS (v1.7.5):
         # stopping at the floor itself left the battery on the edge, where it
         # swings across it. The planner does the same with a quarter at full
-        # power. Once charging it carries on to the margin.
+        # power. Once charging it continues to the margin.
         target = floor + SOC_REARM_POINTS
         # A start needs the battery SOC_PROTECT_START_POINTS under its floor
         # (v1.8.6): the point the device drops at rest after closing is no reason.
@@ -133,7 +133,7 @@ class ProtectionMixin:
 
         if not self.protect_state.protecting:
             # With Price Control (v1.7.6) the start may wait for the
-            # cheapest quarter; once charging it carries on to the margin.
+            # cheapest quarter; once charging it continues to the margin.
             self.protect_state.note = self._protect_waits(data, soc, floor)
             if self.protect_state.note is not None:
                 return False
@@ -424,7 +424,7 @@ class ProtectionMixin:
     def _rest_limits(self, data: dict[str, Any], direction: Direction | None = None) -> list[tuple[str, int]]:
         """Both limits to 0, except a small charge limit the device set itself
         at its lower bound (its own SOC protection): writing 0 against it every
-        cycle only fights the device (v1.7.5). A limit of that size that this
+        cycle only counteracts the device (v1.7.5). A limit of that size that this
         integration wrote itself is not the device's and goes to 0 (v1.8.7):
         a battery whose small charge was ended by its group would otherwise
         keep charging at its lower bound."""

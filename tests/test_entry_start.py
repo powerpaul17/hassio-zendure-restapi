@@ -17,7 +17,7 @@ from .test_stop_below_deadband import battery, charging, cycle
 REST = {"smartMode": 1, "inputLimit": 0, "outputLimit": 0, "acMode": C.AC_MODE_CHARGE}
 
 
-def test_a_demand_standing_at_the_entry_starts_at_once(monkeypatch):
+def test_an_existing_demand_at_the_entry_starts_at_once(monkeypatch):
     c, clock, feed = battery(monkeypatch)
     c._last_direction = None
     data = dict(REST)

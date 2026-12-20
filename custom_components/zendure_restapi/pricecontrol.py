@@ -26,7 +26,7 @@ three in once with the presets of const.price_presets; after that they are
 free to change until the next switch.
 
 Both end in an Operation mode, so everything after the decision is shared. The Operation mode is written only when the target changes, or
-when price control is switched on. A mode set by hand therefore holds until
+when price control is switched on. A mode set manually therefore holds until
 the decision changes; it is not taken back every quarter of an hour. Off by
 default: an automation or planner that already steers the Operation mode
 stays the only one that does.
@@ -110,7 +110,7 @@ from .settings import ZendureSettings
 
 _LOGGER = logging.getLogger(__name__)
 
-# Dynamic tariffs change per quarter or per hour. Deciding just after every
+# Dynamic tariffs change per quarter or per hour. Deciding after every
 # quarter also catches a price sensor that changes its attributes but not its
 # state, and plans again with the state of charge of that moment.
 QUARTERS = [0, 15, 30, 45]
@@ -289,7 +289,7 @@ class PriceControl:
         if self._stand is not None and stand != self._stand:
             # Decision switched: the presets of the new stand, once. The write
             # calls this method again through the update listener, with the
-            # same stand, so it does not repeat; it carries on here regardless,
+            # same stand, so it does not repeat; it continues here regardless,
             # so nothing depends on that call.
             self._settings.set_many(price_presets(stand))
         self._stand = stand

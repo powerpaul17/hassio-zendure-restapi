@@ -39,7 +39,7 @@ Three ideas from the community zenSDK automation are kept deliberately:
 
 * The first step towards a new direction is undershot (factor 0.75). The
   device's actual response is not yet known, so committing the full correction
-  invites overshoot. Once the direction holds, the controller balances at 1.00.
+  risks overshoot. Once the direction holds, the controller balances at 1.00.
 * A new direction only starts while the battery is genuinely idle (deadband),
   and only after a hold of two cycles following a direction change.
 * If the meter stops reporting, everything stops. A closed loop with no
@@ -184,7 +184,7 @@ class SmartGate:
 
 @dataclass(frozen=True)
 class SmartContext:
-    """One smart-mode cycle's inputs, read once and handed to the ordered gates.
+    """One smart-mode cycle's inputs, read once and passed to the ordered gates.
 
     Bundling them keeps every gate's signature to one argument and makes the
     gates interchangeable: a gate that did not handle the cycle returns False,
@@ -216,7 +216,7 @@ SMART_RESET_GRACE_S = 60
 # Batteries on which a controller of this run of Home Assistant wrote a limit
 # above zero that its standby stop has not cleared yet, by entry (v1.6.10).
 # Standby that is already the stored mode at startup writes nothing: a user who
-# only watches the battery, or set its limits by hand in standby, keeps them
+# only watches the battery, or set its limits manually in standby, keeps them
 # across a restart or a reload. The one exception is a reload right after this
 # integration wrote a limit itself — and that is what this set remembers. It
 # lives as long as
@@ -229,7 +229,7 @@ _OPEN_LIMITS: set[str] = set()
 # (v1.6.2). The on-device energy manager, left on in the Zendure app, moved
 # outputLimit about every 20 s — some 45 times a quarter of an hour; with the
 # app on Custom Mode the count stayed at zero for weeks. Five in a quarter of
-# an hour separates the two with room to spare. It clears after an hour
+# an hour separates the two with ample margin. It clears after an hour
 # without any.
 SECOND_CONTROLLER_WINDOW = timedelta(minutes=15)
 SECOND_CONTROLLER_COUNT = 5
@@ -307,7 +307,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # loops. The mode loop sets it to a direction when it has established
         # one it is balancing, and every other path leaves it at None. The trim
         # loop acts if and only if it holds a direction, so a mode, a reversal,
-        # a hold or a protection cycle disables trimming by simply not enabling
+        # a hold or a protection cycle disables trimming simply by not enabling
         # it. Re-deriving the conditions inside the fast loop would be a second
         # answer to the same question, which is exactly the shape of bug this
         # codebase keeps finding.
@@ -330,10 +330,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # Who last moved each limit, and to what. An on-device energy manager
         # never announces itself; the only trace it leaves is a setpoint this
         # controller did not write. Comparing the two is what makes it
-        # measurable on the same yardstick as the loops here.
+        # measurable on the same basis as the loops here.
         self.trace = ZendureTrace(port.hass, prefix=self._trace_prefix)
         self._write_source = "none"
-        # The last few values written per key, newest first, not just the
+        # The last few values written per key, newest first, not merely the
         # newest one. The device's report lags a write by a sample or two, so
         # at a one-second poll an older value of our own comes back after a
         # newer one; remembering only the newest reads that as somebody else's
@@ -355,7 +355,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         # the device comes back with limits this integration wrote itself, its
         # last own setting is written back once (_restore), after a stable poll
         # and with no update running. Anything else — a battery only watched,
-        # limits set by hand — is never answered with a write: the repair.
+        # limits set manually — is never answered with a write: the repair.
         self._restart_seen = 0
         self._restart_mismatch = False
         self._restore: dict[str, int] | None = None
@@ -714,7 +714,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self._set_state("idle", f"unknown mode {mode}")
 
         # After the strategy has had its say, so it sees the limits this cycle
-        # actually left behind. Standby is excluded: it hands the flag back
+        # actually left behind. Standby is excluded: it returns the flag
         # itself on entry and writes nothing afterwards, which is the whole
         # point of that mode.
         if mode != MODE_STANDBY:
@@ -739,10 +739,10 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     # ── Modes ────────────────────────────────────────────────────────────
 
     async def _apply_standby(self, data: dict[str, Any]) -> None:
-        """Stop the battery once, then hands off.
+        """Stop the battery once, then remain passive.
 
         Selecting standby stops the battery: both limits to zero and the flash
-        flag handed back, in one command on entry. After that the controller
+        flag returned, in one command on entry. After that the controller
         reads and reports and writes nothing at all.
 
         The second half matters when the device runs its own energy manager. A
@@ -936,7 +936,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         """Set smartMode once, so the frequent limit writes stay out of flash.
 
         The device reverts smartMode to 0 across a reboot, so this cannot be
-        assumed. Not while resting: the flag was handed back on purpose, and
+        assumed. Not while resting: the flag was returned deliberately, and
         the write path sets it again before it touches a limit, so forcing it
         here would only undo the rest state on the next poll without a limit
         write ever happening.
@@ -1312,7 +1312,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
 
         Internal memory of the last direction is not the same thing. After a
         Home Assistant restart, an integration reload or a mode switch, that
-        memory is empty while the device carries on with the limit it was last
+        memory is empty while the device continues with the limit it was last
         given. Treating that as "no direction" makes the next cycle look like a
         fresh start, which then waits for an idle state the device cannot reach
         while it is still executing that very limit.
@@ -1326,7 +1326,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
     def _is_idle(self, data: dict[str, Any], own: float) -> bool:
         """Whether a direction change is safe right now.
 
-        Two tests, and the first one carries the weight. If both limits are at
+        Two tests, and the first is the decisive one. If both limits are at
         zero the controller is not commanding anything, so whatever the pack is
         doing is its own standby behaviour and a direction change cannot
         conflict with an outstanding command. Only when a limit is actually set
@@ -1443,7 +1443,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         aim for. Earlier versions subtracted the buffer in both branches,
         which made the charging side aim for that many watts of *export*
         instead, under the same name. A little import is the cheaper way to
-        be wrong: exported energy earns the feed-in rate, while the same
+        be wrong: exported energy is credited at the feed-in rate, while the same
         energy kept in the battery is worth the import tariff.
         """
         if direction is Direction.CHARGE:
@@ -1515,7 +1515,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         zero. The battery then stopped, and the mode loop needed a start plus a
         settling hold — some thirty seconds of doing nothing, observed three
         times with an identical signature: 3000 W running, target 167 W,
-        outstanding booked as nought.
+        outstanding booked as zero.
         """
         actual = own if direction is Direction.DISCHARGE else -own
         outstanding = target - actual
@@ -1533,7 +1533,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
             self.stop_state.below_since = None
         self._last_direction = direction if target > 0 else None
 
-        # Trimming is handed the direction immediately, including on the
+        # Trimming is given the direction immediately, including on the
         # starting cycle. The first step is deliberately undershot by a
         # quarter, and waiting two mode cycles to close that gap is what left
         # short load events entirely unserved: a coffee machine at 17:27 ran
@@ -1622,7 +1622,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         interval could ever fire and every value below it behaved identically.
 
         Leaving needs no code at all: every limit write sets the flag first, in
-        every mode, so the first order out of rest carries the wake-up with it.
+        every mode, so the first order out of rest wakes the device as well.
         Written once, never held down.
 
         The idle test is `_last_direction`, not `_owns_limits`. The latter
@@ -2073,7 +2073,7 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         Own means: every limit above 0 that came back is among the last
         WRITE_HISTORY values this integration wrote for that limit in this run
         of Home Assistant. A battery only watched has no own setting; a limit
-        set by hand is not among them; after a restart of Home Assistant the
+        set manually is not among them; after a restart of Home Assistant the
         history is empty and the repair comes, as before.
         """
         last: dict[str, int] = {}

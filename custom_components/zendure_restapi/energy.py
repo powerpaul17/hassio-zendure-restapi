@@ -28,7 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 # A gap longer than this means the integration was stopped, the device was
 # unreachable, or the machine slept. Bridging it with the trapezoid rule would
 # invent energy that was never measured, so the interval is skipped and the
-# accumulator simply resumes.
+# accumulator resumes.
 MAX_GAP_SECONDS = 300
 
 # Readings above this are treated as spurious rather than integrated.

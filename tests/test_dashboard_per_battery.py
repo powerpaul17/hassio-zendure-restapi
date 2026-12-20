@@ -100,7 +100,7 @@ def test_the_titles_follow_the_number_of_batteries(monkeypatch):
     assert collection.data["c"]["title"] == "Zendure RestAPI"
 
 
-def test_a_title_the_user_chose_is_left_alone(monkeypatch):
+def test_a_title_the_user_chose_is_left_unchanged(monkeypatch):
     first = entry("e1", NAME, "AAAA1164", options={OPT_DASHBOARD_URL: "zendure-restapi"})
     second = entry("e2", NAME, "BBBB2c3d")
     collection = Collection({"a": {"url_path": "zendure-restapi", "title": "Living room battery"}})

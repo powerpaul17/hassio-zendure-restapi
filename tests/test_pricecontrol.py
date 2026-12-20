@@ -1,6 +1,6 @@
 """Price Control holds the last price list when the price sensor drops out.
 
-A list once read carries on until its last period has passed. A fresh list
+A list once read continues until its last period has passed. A fresh list
 replaces it when it reaches at least as far ahead; an empty or shorter one
 leaves the held list in use.
 """

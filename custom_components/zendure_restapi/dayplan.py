@@ -125,7 +125,7 @@ class Period:
 
 @dataclass
 class Plan:
-    """The outcome: an action and the energy per period, and what it earns."""
+    """The outcome: an action and the energy per period, and what it yields."""
 
     periods: list[Period]
     actions: list[str]
@@ -368,7 +368,7 @@ def ahead(periods: list[Period], now: datetime) -> list[Period]:
 # The value of the energy in the cells is tabled in steps of 1 % of the
 # usable capacity, and read between the steps.
 LEVELS = 100
-# A move that earns as much as doing nothing is still made now rather than
+# A move that yields as much as doing nothing is still made now rather than
 # later: the same price later may not come.
 TIE = 1e-9
 

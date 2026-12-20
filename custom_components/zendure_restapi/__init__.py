@@ -454,7 +454,7 @@ def battery_leftovers(entries: list[Any], live: set[str]) -> list[str]:
     controller, an operation mode and the settings of one. Once the entry is a
     meter those entities are gone for good and read "unavailable". They are
     recognised by the operation mode select, which only a battery has. An
-    entity that is live, or disabled on purpose (the meter's own timestamp and
+    entity that is live, or disabled deliberately (the meter's own timestamp and
     message id), stays.
     """
     if not any((entity.unique_id or "").endswith("_operation_mode") for entity in entries):
@@ -803,7 +803,7 @@ def _made_title(title: str, entry: ConfigEntry) -> bool:
 async def _async_dashboard_titles(hass: HomeAssistant) -> None:
     """Give every battery's dashboard the title for the number of batteries (v1.8.4).
 
-    A title the user chose is left alone; only one the integration gave changes.
+    A title the user chose is left unchanged; only one the integration gave changes.
     """
     for battery in _batteries(hass):
         url, title = _dashboard_address(hass, battery)

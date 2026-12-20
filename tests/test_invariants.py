@@ -62,16 +62,16 @@ def _two_smart_controllers():
     return first, second
 
 
-def test_the_first_smart_controller_takes_the_grid_and_the_second_stands_aside():
+def test_the_first_smart_controller_steers_and_the_second_is_blocked():
     first, second = _two_smart_controllers()
 
-    assert first._claim_grid() is None, "the first smart controller takes the grid"
+    assert first._claim_grid() is None, "the first smart controller steers"
     assert second._claim_grid() is first, "the second is told who holds it"
 
     run(second._stand_aside({}, first))
 
     keys = {key for request in sent(second) for key, _ in request}
-    assert {"inputLimit", "outputLimit"} <= keys, "the standing-aside battery is stopped"
+    assert {"inputLimit", "outputLimit"} <= keys, "the blocked battery is stopped"
     assert second._last_direction is None
     assert second._set_state.call_args.kwargs.get("blocked") is True
 
@@ -101,9 +101,9 @@ def test_standby_writes_once_then_is_passive():
     assert len(sent(c)) == after_first, "and nothing at all afterwards"
 
 
-# ── Rest hands the flash-write flag back once ────────────────────────────────
+# ── Rest returns the flash-write flag once ──────────────────────────────────
 
-def test_rest_hands_the_flag_back_once():
+def test_rest_returns_the_flag_once():
     c = make_controller(C.MODE_SMART_MATCHING, make_coordinator())
     c._last_direction = None
     data = {"inputLimit": 0, "outputLimit": 0, "smartMode": 1}
@@ -112,7 +112,7 @@ def test_rest_hands_the_flag_back_once():
     run(c._rest_step(data))
 
     pairs = {kv for request in sent(c) for kv in request}
-    assert ("smartMode", 0) in pairs, "the flag is handed back"
+    assert ("smartMode", 0) in pairs, "the flag is returned"
     assert c.rest_state.resting is True
 
     before = len(sent(c))

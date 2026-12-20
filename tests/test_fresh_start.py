@@ -1,9 +1,9 @@
 """A new installation writes nothing to the battery (since v1.6.10).
 
 A battery added for the first time comes up with every setting at its default,
-and the default Operation mode is standby: hands off until a mode is chosen.
+and the default Operation mode is standby: passive until a mode is chosen.
 From the first poll on, nothing is written, whatever the battery reports: a
-limit left by the Zendure app or by hand, its smart mode on, a state of charge
+limit left by the Zendure app or set manually, its smart mode on, a state of charge
 under its lower limit, or an inverter that runs. These tests build the
 controller the way the integration does, through its own constructor and the
 settings of an entry without options, and run the whole mode loop and the trim

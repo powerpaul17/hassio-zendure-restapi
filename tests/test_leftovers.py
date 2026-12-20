@@ -2,7 +2,7 @@
 
 Before v1.6.7 the 3CT was added as a battery: a controller, an operation mode and
 the settings of one. Once the entry is a meter those entities read "unavailable".
-They are removed; the meter's own entities, live or disabled on purpose, stay.
+They are removed; the meter's own entities, live or disabled deliberately, stay.
 """
 
 from types import SimpleNamespace

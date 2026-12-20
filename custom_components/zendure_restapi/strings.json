@@ -75,7 +75,7 @@
         "description": "A meter that is already in Home Assistant. It is only as fast as its integration updates it, and steering needs a reading at least every 1–2 s. A meter this integration can read over IP (HomeWizard, YouLess, EcoTracker, Shelly Pro 3EM) is faster that way.",
         "menu_options": {
           "ha_device": "A device — its power sensors are recognised",
-          "ha_sensor": "Sensors chosen by hand"
+          "ha_sensor": "Sensors chosen manually"
         }
       },
       "ha_device": {
@@ -108,7 +108,7 @@
       "homewizard_api_off": "The meter does not answer. Switch on Local API in the HomeWizard Energy app and try again.",
       "not_a_power_sensor": "This sensor has no power reading right now (unit W or kW, numeric state).",
       "same_entity": "The export sensor must differ from the power sensor.",
-      "no_power_total": "No power sensor on this device makes a grid total. Choose the sensors by hand instead."
+      "no_power_total": "No power sensor on this device makes a grid total. Choose the sensors manually instead."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -898,7 +898,7 @@
     },
     "restart_limits": {
       "title": "{device} restarted holding a limit",
-      "description": "After a restart (a firmware upgrade or a power cut) {device} came back with the limits from its own memory, not the ones it had just before the restart: charge {input} W, discharge {output} W, while Operation mode is standby. After a restart the integration only puts back limits it wrote itself since Home Assistant started; these were set by hand, came from the Zendure app or another controller, or date from before a restart of Home Assistant. If an upgrade is still running, wait until it is done, then choose standby again: that sends the standby command again and stops the battery. This message disappears by itself when both limits are 0 or another mode is chosen."
+      "description": "After a restart (a firmware upgrade or a power cut) {device} came back with the limits from its own memory, not the ones it had just before the restart: charge {input} W, discharge {output} W, while Operation mode is standby. After a restart the integration only puts back limits it wrote itself since Home Assistant started; these were set manually, came from the Zendure app or another controller, or date from before a restart of Home Assistant. If an upgrade is still running, wait until it is done, then choose standby again: that sends the standby command again and stops the battery. This message clears automatically when both limits are 0 or another mode is chosen."
     },
     "new_property": {
       "title": "{device} reports new properties",

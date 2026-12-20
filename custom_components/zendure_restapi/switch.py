@@ -145,7 +145,7 @@ class ZendureTraceSwitch(ZendureEntity, SwitchEntity):
 
     Deliberately not restored across a restart: the recorder reports off when
     Home Assistant comes back, whatever it was doing before. A measurement that
-    silently resumes is worse than one that has to be started by hand, and a
+    silently resumes is worse than one that has to be started manually, and a
     file left open for weeks is worse than both.
     """
 

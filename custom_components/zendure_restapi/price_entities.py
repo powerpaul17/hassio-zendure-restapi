@@ -435,7 +435,7 @@ class MarginSensor(PriceEntity, SensorEntity):
 
 # What the battery earned today, measured (v1.6.3): see measure.py. Measured
 # whether or not price control steers, so another planner can be judged on the
-# same yardstick.
+# same basis.
 REALIZED_MARGIN_DESCRIPTION = SensorEntityDescription(
     key="realized_margin",
     name="Realized margin",

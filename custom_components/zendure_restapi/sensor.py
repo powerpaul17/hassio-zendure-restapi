@@ -608,7 +608,7 @@ class ZendureControllerSensor(ZendureSensor):
     """What the controller last decided, with the reasoning as attributes.
 
     This is the entity to look at when the battery does something unexpected:
-    the state says what happened, the attributes say why. It also carries the
+    the state says what happened, the attributes say why. It also holds the
     version of the integration that runs (v1.6.9): HACS shows the version it
     last downloaded, which differs after a manual install.
     """

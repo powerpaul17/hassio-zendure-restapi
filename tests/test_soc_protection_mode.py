@@ -95,7 +95,7 @@ def test_direct_charges_at_once(monkeypatch):
 
 def test_price_control_waits_for_the_cheapest_quarter(monkeypatch):
     c, clock = battery(monkeypatch, prices=curve(0.40, 0.30, 0.10, 0.20))
-    assert run(c, 8) is False, "the strategy carries on meanwhile"
+    assert run(c, 8) is False, "the strategy continues meanwhile"
     assert not charged(c) and not c.protect_state.protecting
     assert "charges at" in c.protect_state.note and "0.1 per kWh" in c.protect_state.note and "now 0.4" in c.protect_state.note
     clock.now = T0 + 2 * Q
@@ -103,7 +103,7 @@ def test_price_control_waits_for_the_cheapest_quarter(monkeypatch):
     assert c.protect_state.note is None
 
 
-def test_once_charging_it_carries_on_whatever_the_price(monkeypatch):
+def test_once_charging_it_continues_whatever_the_price(monkeypatch):
     c, clock = battery(monkeypatch, prices=curve(0.10, 0.90, 0.90))
     assert run(c, 8) is True
     clock.now = T0 + Q
@@ -145,7 +145,7 @@ def test_above_the_floor_it_forgets_the_wait(monkeypatch):
     assert c.protect_state.since is None and c.protect_state.note is None
 
 
-def test_price_control_hands_out_the_periods_ahead(monkeypatch):
+def test_price_control_provides_the_periods_ahead(monkeypatch):
     from custom_components.zendure_restapi import pricecontrol as P
     from custom_components.zendure_restapi.dayplan import Period
 

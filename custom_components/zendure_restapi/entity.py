@@ -195,9 +195,9 @@ def align_entity_ids(hass: HomeAssistant, domain: str, entities: list[Any], pref
 
 # Pack entities were named "Battery N …" until v1.6.5, so their ids read
 # …_battery_N_…; from v1.6.5 they are "Pack N …" and …_pack_N_…. Moved over
-# once per entity when the battery is set up: the recorder carries the history
+# once per entity when the battery is set up: the recorder moves the history
 # to the new id. Only ids still in the integration's own form are moved; one
-# renamed by hand, or a target that is taken, stays as it is.
+# renamed manually, or a target that is taken, stays as it is.
 _OLD_PACK_ID = re.compile(r"^(sensor|binary_sensor)\.(.+)_(?:battery|pack)_(\d+)_(.+)$")
 # Names that changed with the move, by the end of the old id: Pack N Type (was
 # Pack type), Pack count (was Battery module count).

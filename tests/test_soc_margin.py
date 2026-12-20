@@ -5,7 +5,7 @@ and 11 %: the device reopened discharging at 11, the battery discharged a few
 hundred watts, dropped to 10, closed again and charged ~27 W by itself. A smart
 mode now keeps a battery empty until minSoc + 5 and full until socSet - 5; SOC
 protection charges to minSoc + 5; the device's own small charge limit at its
-lower bound is left alone and is not counted as a lost write.
+lower bound is left unchanged and is not counted as a lost write.
 """
 
 import asyncio
@@ -62,7 +62,7 @@ def test_the_status_says_where_it_opens_again():
     assert c._blocked(C.Direction.DISCHARGE).endswith("discharges again from 15 %")
 
 
-def test_the_devices_own_charge_limit_at_empty_is_left_alone():
+def test_the_devices_own_charge_limit_at_empty_is_left_unchanged():
     c = controller()
     assert c._rest_limits(data(10, soc_limit=2, input_limit=27)) == [("outputLimit", 0)]
     assert c._rest_limits(data(10, soc_limit=2, input_limit=0)) == [("inputLimit", 0), ("outputLimit", 0)]
@@ -103,12 +103,12 @@ def test_soc_protection_charges_on_to_min_soc_plus_five(monkeypatch):
     assert run(9) is False, "one point under the floor: the device's own drop (v1.8.6)"
     assert run(8) is True and c.protect_state.protecting
     assert ("inputLimit", 800) in [kv for req in sent(c) for kv in req]
-    assert run(12) is True, "carries on past the floor"
+    assert run(12) is True, "continues past the floor"
     assert run(14) is True
     assert run(15) is False and not c.protect_state.protecting
 
 
-def test_soc_protection_stands_down_in_standby():
+def test_soc_protection_stops_in_standby():
     c = controller()
     c.protect_state.protecting = True
     assert asyncio.run(c._handle_soc_protection(data(9), C.MODE_STANDBY)) is False

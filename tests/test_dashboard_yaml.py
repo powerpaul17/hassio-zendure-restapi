@@ -1,6 +1,6 @@
 """The sample dashboard in dashboard/ is generated (since v1.8.0).
 
-The YAML file for those who paste a dashboard by hand is built with the
+The YAML file for those who paste a dashboard manually is built with the
 integration's own build_config by scripts/build_dashboard_yaml.py. Since v1.8.2
 the template lives in custom_components/zendure_restapi/templates/. A change to
 the template or the dashboard code without running the script fails here.
@@ -35,13 +35,13 @@ def test_the_yaml_is_what_the_template_gives():
     assert current == script.render(current), "run scripts/build_dashboard_yaml.py"
 
 
-def test_the_yaml_carries_the_version_of_the_manifest():
+def test_the_yaml_contains_the_manifest_version():
     script = load_script()
     version = json.loads(script.MANIFEST.read_text(encoding="utf-8"))["version"]
     assert f"# ZENDURE RESTAPI DASHBOARD - v{version}\n" in script.YAML_FILE.read_text(encoding="utf-8")
 
 
-def test_the_sample_carries_the_regulation_of_the_battery():
+def test_the_sample_contains_the_battery_regulation():
     """Both callers pass the controller prefix, or its cards silently go.
 
     `build_config` falls back to the battery's prefix when `controller` is not

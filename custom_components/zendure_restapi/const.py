@@ -187,7 +187,7 @@ OPERATION_MODES = (
 
 # The mode that writes nothing at all. Anything that touches the device, even
 # writing a zero, is a command, and a device with its own energy manager will
-# fight it. Passive is the only genuinely read-only state.
+# counteract it. Passive is the only genuinely read-only state.
 
 # Modes in which the closed-loop controller tracks the meter.
 SMART_MODES = frozenset({MODE_SMART_MATCHING, MODE_SMART_DISCHARGE, MODE_SMART_CHARGE})
@@ -213,7 +213,7 @@ AC_MODE_CHARGE = 1
 AC_MODE_DISCHARGE = 2
 
 # Both limits to zero: the write that stops the battery, in every mode. The
-# single place the pair is spelled out, so stopping always means the same thing.
+# single place the pair is defined, so stopping always means the same thing.
 REST_LIMITS: list[tuple[str, int]] = [("inputLimit", 0), ("outputLimit", 0)]
 
 # ── Settings stored in config entry options ──────────────────────────────
@@ -337,7 +337,7 @@ SIGNAL_PRICE_CHANGED = f"{DOMAIN}_price_changed_{{}}"
 
 # Entities an earlier version made and this one no longer does (v1.6.5).
 # Home Assistant keeps them in the entity registry as "no longer provided"
-# until removed by hand; the integration removes them when their entry is set
+# until removed manually; the integration removes them when their entry is set
 # up. Listed by platform and the unique id after the entry id, so only these
 # go: an entity that still exists but is disabled stays.
 # "Grid power (in control)" of v1.6.5 duplicated a meter's reading under a new
@@ -449,7 +449,7 @@ def price_presets(decision: str) -> dict[str, str]:
     }
 
 DEFAULTS = {
-    OPT_OPERATION_MODE: MODE_STANDBY,   # hands off until a mode is chosen
+    OPT_OPERATION_MODE: MODE_STANDBY,   # passive until a mode is chosen
     OPT_MANUAL_POWER: 0,
     OPT_MAX_CHARGE_POWER: 800,
     OPT_MAX_DISCHARGE_POWER: 800,
@@ -462,15 +462,16 @@ DEFAULTS = {
     # Mix AC+: 5 W at rest against a fixed ~33 W of conversion loss while running,
     # so under 50 W less than two thirds of what leaves the pack reaches the
     # house. 50 W lies under the base load of nearly every house: it stops only
-    # those moments, and a day plan that covers the base load is not in the way.
+    # those moments, and a day plan that covers the base load does not conflict
+    # with it.
     # Charging has a larger fixed part (~44 W): at 50 W AC about 8 % reaches
     # the cells, at 80 W about 41 %. Charging stops below 50 W as well: on a
-    # fixed-price contract with feed-in costs even 8 % beats exporting. On a
-    # dynamic contract from 2027 exporting beats storing below about 80 W;
-    # the docs advise 80 W for charging there.
+    # fixed-price contract with feed-in costs even 8 % is better than exporting.
+    # On a dynamic contract from 2027 exporting is better than storing below
+    # about 80 W; the docs advise 80 W for charging there.
     # Start after 30 s lets the short peaks of a kettle tap or a compressor
-    # (about 10 s) pass to the grid with room to spare; the battery needs 6-15 s
-    # to wake anyway.
+    # (about 10 s) pass to the grid with ample margin; the battery needs 6-15 s
+    # to start anyway.
     OPT_STOP_CHARGE_BELOW: 50,          # W, 0 = off
     OPT_STOP_DISCHARGE_BELOW: 50,       # W, 0 = off
     OPT_STOP_AFTER: 30,                 # s under the stop limit before stopping
@@ -482,7 +483,7 @@ DEFAULTS = {
     OPT_DIRECTION_DELAY: 10,            # s to pause between directions, 0 = off
     # Smallest adjustment worth writing, per loop. Both keep the values the
     # constants used to hold, so the behaviour is unchanged until they are
-    # raised on purpose.
+    # raised deliberately.
     #
     # Measured over four hours of trace across three operation modes, 1818
     # writes, scoring each one by the grid error four seconds later against the
@@ -496,7 +497,7 @@ DEFAULTS = {
     # these are settings rather than constants. Both loops came out well above
     # what they shipped with, the trim loop by an order of magnitude, because
     # it samples every second and therefore sees every excursion that would
-    # have passed on its own.
+    # have passed unnoticed.
     OPT_MODE_THRESHOLD: 10,             # W, adjustments only
     OPT_TRIM_THRESHOLD: 40,             # W, adjustments only
     OPT_CHARGE_BUFFER: 5,               # W of import to aim for while charging
@@ -544,7 +545,7 @@ BATTERY_RESET_KEYS = (
 
 # ── Controller tuning ────────────────────────────────────────────────────
 # The first step is deliberately undershot: the device's actual response is
-# not yet known, so committing the full correction invites overshoot. Once a
+# not yet known, so committing the full correction risks overshoot. Once a
 # direction is established the mode loop applies the whole correction. It runs
 # at the battery interval, where the meter's own 0.4-1.1 s delay is a tenth of
 # a period and the absolute formula re-measures the result every cycle. Damping
@@ -567,7 +568,7 @@ CONTROL_DEADBAND = 60           # W
 # swings between 10 and 11 %: discharging opens at 11, closes at 10.
 SOC_REARM_POINTS = 5
 # A charge limit the device sets itself at its lower bound (its own SOC
-# protection, ~27 W measured on a SolarFlow 800 Plus) is left alone up to this.
+# protection, ~27 W measured on a SolarFlow 800 Plus) is left unchanged up to this.
 DEVICE_SELF_CHARGE_W = 50
 # Lowest limit a running direction is brought to in one step (v1.7.5).
 # After a short peak the grid shows a large export while the measured battery
@@ -611,7 +612,7 @@ SOC_PROTECT_HARD_POINTS = 3
 # SOC protection starts (v1.8.6) only this many points under the floor. The
 # device closes discharging at its floor and then reports one point lower at
 # rest, and stays there: measured five times on a 3000 Mix AC+, twelve hours
-# at floor - 1 without falling further. A charge at floor - 1 bought energy
+# at floor - 1 without falling further. A charge at floor - 1 drew energy
 # from the grid only to discharge it again.
 SOC_PROTECT_START_POINTS = 2
 
@@ -643,19 +644,19 @@ CONTROL_MIN_STEP = 10           # W
 # That one piece of bookkeeping is what makes the loop device-independent, and
 # it is why there is no dead time, response fraction, timeout or noise
 # estimate anywhere in this file. Simulated across sixty devices — dead time
-# nought to three samples, 400 to instant watts per sample, meter one to three
+# zero to three samples, 400 to instant watts per sample, meter one to three
 # samples behind — it settles within 54 W on every one of them, where a loop
 # treating each sample as a fresh error rings at 2519 W on some and needs four
 # times the writes.
 #
 # Measured on the hardware in manual mode, where no controller is in the loop,
 # the device gave no consistent rate at all: 750, 820, 1083 and 1500 W per
-# second across six steps, with dead time of nought to one sample. Four
-# separate attempts to pin that down to a number were wrong. The loop must
-# therefore not contain one.
+# second across six steps, with dead time of zero to one sample. Four
+# separate attempts to pin that down to a number were inconclusive. The loop
+# must therefore not rely on one.
 #
 # The only threshold left: do not write a correction smaller than the house
-# wanders by on its own, or the loop chases the household into a limit cycle.
+# fluctuates by on its own, or the loop drives the household into a limit cycle.
 # Observed at a load of about 200 W: 19 writes a minute and a grid swinging
 # between -106 and +122 W. The wander is roughly -30 to +20 W.
 
@@ -672,7 +673,7 @@ CONTROL_MIN_STEP = 10           # W
 # an oven and a dryer together, and a boiling-water tap alone draws 2330 W.
 #
 # 3x25 A at 230 V is 17.25 kW, and no reading past that can be real. The check
-# earns its place because scale and sign errors are a live risk on this API:
+# is justified because scale and sign errors are a live risk on this API:
 # six of them were found in the zenSDK documentation for this device alone.
 METER_SANE_LIMIT = 17250        # W, three phases of 25 A at 230 V
 
@@ -683,7 +684,7 @@ METER_SANE_LIMIT = 17250        # W, three phases of 25 A at 230 V
 METER_MAX_AGE = 60              # seconds
 
 # How long `auto` keeps trusting the external meter without a new telegram
-# before it moves to the Zendure meter. Far tighter than METER_MAX_AGE on purpose: that
+# before it moves to the Zendure meter. Far tighter than METER_MAX_AGE, deliberately: that
 # limit decides when to stop the battery, this one only when to listen to the
 # other meter, and with a second meter at hand there is no reason to steer on a
 # reading five telegrams old. A forced `external` source keeps METER_MAX_AGE,
@@ -692,11 +693,11 @@ METER_FALLBACK_AGE = 5          # seconds, five missed telegrams
 
 # ── Trace recording ──────────────────────────────────────────────────────
 # One CSV row per meter sample, started and stopped by the Trace recording
-# switch. It exists to make two control regimes comparable on one yardstick:
+# switch. It exists to make two control regimes comparable on the same basis:
 # this controller in a smart mode, and the device's own energy manager while
 # the operation mode sits in standby, which writes nothing at all.
 #
-# The switch is the only control. Hanging it on the debug log level needed no
+# The switch is the only control. Attaching it to the debug log level needed no
 # new entity but had no off: the level cannot be lowered again without a
 # restart, so a recording ran until the next one and its file was never closed.
 #
@@ -714,15 +715,15 @@ TRACE_FLUSH_ROWS = 30
 # Roughly an hour at a one-second meter, some 150 kB, which keeps a file small
 # enough to copy off a running system and to recover after a crash. The old
 # limit was more than a day and some fifteen megabytes, which is exactly the
-# file you cannot get off the machine when you need it.
+# file you cannot retrieve from the machine when you need it.
 #
 # Not exact: the rollover point is drawn per file within a spread of the
 # nominal size. Files that all break on the same minute and second look like a
 # pattern in the data when read back, and a load that happens to be periodic
 # with the file length would otherwise fall in the same place in every file.
 # ── Rest state ───────────────────────────────────────────────────────────
-# With both of its own limits at zero, this controller hands the flash-write
-# flag back so the inverter can drop to its low-power state. Measured on a
+# With both of its own limits at zero, this controller returns the flash-write
+# flag so the inverter can drop to its low-power state. Measured on a
 # 3000 Mix AC+ with Backup mode closed: the cells give 30 W with the flag
 # set and 5 W with it clear. While actually converting the flag changes nothing
 # — 453 W from the cells at 500 W of charging either way — so the saving exists
@@ -739,7 +740,7 @@ TRACE_FLUSH_ROWS = 30
 # The floor below exists because the poll interval is configurable and the
 # comparison runs in this project set the battery to one second. Two polls
 # would then be two seconds and the natural hysteresis would vanish exactly
-# when someone is measuring.
+# when it is being measured.
 CONTROL_REST_MIN_SECONDS = 10   # floor under the poll-derived hysteresis
 
 TRACE_MAX_ROWS = 5000
@@ -772,7 +773,7 @@ SOFT_START_S = 3
 # NOISE_FACTOR times the median step of the meter per sample, taken over the
 # last NOISE_WINDOW samples and only once NOISE_MIN_SAMPLES are in; Trim
 # threshold stays the floor. A quiet meter (a step of a few watts) keeps the
-# setting; a noisy one stops the battery from chasing its noise.
+# setting; a noisy one stops the battery from tracking its noise.
 NOISE_FACTOR = 2.0
 NOISE_WINDOW = 300
 NOISE_MIN_SAMPLES = 60

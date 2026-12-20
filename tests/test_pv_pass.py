@@ -97,7 +97,7 @@ def test_full_or_mid_battery_ignores_the_pass():
     assert c.pass_state.active is False
 
 
-def test_a_pack_draw_does_not_stand_the_pass_down():
+def test_a_pack_draw_does_not_stop_the_pass():
     """The device enforces its own lower bound; a pack draw is no reason to close."""
     c = controller_with_pack()
     data = empty_battery(60, pack=500)

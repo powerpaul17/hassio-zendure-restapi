@@ -2,7 +2,7 @@
 
 This registry deliberately does *not* gate entity creation. Which entities
 exist is decided by the keys the device actually reports, so an unlisted or
-brand-new model still works in full and is simply labelled generically until a
+brand-new model still works in full and is labelled generically until a
 name is added here.
 
 Naming has three sources, in order of reliability:

@@ -214,7 +214,7 @@ def test_first_run_records_keys_silently_then_new_keys_raise_a_repair(issues):
 
 
 # Fresh copies: a test that writes the standby command changes the report it
-# was handed, and the module-level AFTER is shared between tests.
+# was passed, and the module-level AFTER is shared between tests.
 BEFORE_HELD = dict(BEFORE)
 _AFTER_HELD = {"messageId": 9, "acMode": 1, "inputLimit": 3000, "outputLimit": 0, "smartMode": 0,
                "electricLevel": 94, "socLimit": 2, "socStatus": 0, "faultLevel": 0}
@@ -280,7 +280,7 @@ def test_a_limit_that_is_not_our_own_gets_the_repair_and_no_write(issues):
     co = make_coordinator()
     co.config_entry = MagicMock(entry_id="entry1", title="Test battery")
     c = make_controller(C.MODE_STANDBY, co)
-    # we only ever wrote 0: the 3000 W came from someone else (set by hand)
+    # we only ever wrote 0: the 3000 W came from someone else (set manually)
     c._last_written = {"inputLimit": deque([(0, "mode")]), "outputLimit": deque([(0, "mode")])}
     c._standby_sent = True  # the standby command went out before the restart
     report(co, dict(BEFORE_HELD), T0)

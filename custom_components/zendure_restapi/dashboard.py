@@ -53,7 +53,7 @@ TEMPLATE_BATTERY = "zendure_solarflow_3000_mix_ac_"
 # The regulation device of a battery, split off since v1.10.0.
 TEMPLATE_CONTROLLER = "zendure_regulation_"
 TEMPLATE_P1 = "zendure_p1_meter_3_phase_"
-# The Price Control device; its main switch carries the bare device name.
+# The Price Control device; its main switch bears the bare device name.
 TEMPLATE_PRICE = "price_control_"
 TEMPLATE_PRICE_SWITCH = "switch.price_control"
 EXTERNAL = "external_p1_meter_"
@@ -166,7 +166,7 @@ def build_config(
     _add_solar(config, battery, solar_power, solar_energy, own_pv)
 
     # The external meter's own section is hidden by its visibility condition
-    # and is left alone; only the grid figures swapped in above must exist.
+    # and is left unchanged; only the grid figures swapped in above must exist.
     swapped = (
         {external_ids.get(new, f"sensor.{EXTERNAL}{new}") for new in P1_TO_EXTERNAL.values()}
         if not meter and external
@@ -548,7 +548,7 @@ def notify(
         )
     else:
         message = (
-            "The dashboard could not be created automatically. Add it by hand: create a "
+            "The dashboard could not be created automatically. Add it manually: create a "
             f"dashboard, paste [dashboard/zendure_restapi.yaml]({YAML_URL}) into its raw "
             f"configuration editor and replace `{TEMPLATE_BATTERY}` with `{battery}`."
         )
