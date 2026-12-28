@@ -157,6 +157,17 @@ def test_a_pass_closes_when_the_pack_sinks_under_the_limit():
     assert c.pass_state.active is False
 
 
+def test_no_pass_below_the_lower_limit_without_the_device_flag():
+    """The floor holds on its own when the device has not flagged empty."""
+    c = make_controller("smart_matching")
+    data = empty_battery(200)
+    data["socLimit"] = 0
+    data["electricLevel"] = 9
+    assert data["electricLevel"] < data["minSoc"] / 10
+    assert c._discharge_open(data) is False
+    assert c.pass_state.active is False
+
+
 def test_an_unreadable_soc_leaves_the_pass_alone():
     """A bound that is not reported is no bound, as everywhere else."""
     c = make_controller("smart_matching")

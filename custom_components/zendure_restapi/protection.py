@@ -246,20 +246,23 @@ class ProtectionMixin:
         the reported solar in `_pass_cap`, and the converter's own consumption
         is not a reason to stand the pass down.
         """
-        _, empty = self._bounds(data)
-        if not empty:
-            self._end_pass()
-            return True
-
         # Charged to the lower limit before anything is passed through: below
         # it the discharge stays closed and the panels refill the pack. An
         # unreadable value leaves the pass as it was, since a battery whose
-        # bound is not reported is treated as having none (_soc_bounds).
+        # bound is not reported is treated as having none (_soc_bounds). This
+        # check comes before the empty flag: the device may not flag its
+        # bound (or the latch may be gone after a restart) while the pack is
+        # already below minSoc, and that must still hold the discharge closed.
+        _, empty = self._bounds(data)
         soc = _soc_percent(data, "electricLevel", 1.0)
         floor = _soc_percent(data, "minSoc", 0.1)
         if soc is not None and floor is not None and soc < floor:
             self._end_pass()
             return False
+
+        if not empty:
+            self._end_pass()
+            return True
 
         solar = _solar_watts(data)
         threshold = PV_PASS_STOP_W if self.pass_state.active else PV_PASS_MIN_W
