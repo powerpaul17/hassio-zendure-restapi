@@ -685,6 +685,14 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         self.state.meter_power = self._meter_power()
         self.state.battery_power = self._battery_power(data)
 
+        # Keep the PV boundary state machines current on every cycle, in every
+        # mode. A mode that does not call them itself (manual, standby, quick
+        # charge) otherwise leaves an episode open after the battery has left
+        # the bound: the status keeps quoting its old watts and a later
+        # discharge is capped by it.
+        self._discharge_open(data)
+        self._return_open(data)
+
         # SOC protection outranks every mode: a pack below its own floor is
         # charged regardless of what the strategy would prefer.
         if await self._handle_soc_protection(data, mode):
@@ -842,15 +850,19 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         to the house, and at the upper bound a full battery with grid return
         on exports its surplus instead of letting the refused charge clip it.
         """
+        # Refresh both boundary states even on the early return below, so a
+        # reversal pause cannot freeze an episode from before it.
+        self._discharge_open(data)
+        return_open = self._return_open(data)
+
         if await self._reverse_guard(data, direction):
             return
 
         if direction is Direction.DISCHARGE:
             # Lower-bound pass-through: keep the discharge open, capped at the
             # reported solar, so the panels reach the house.
-            self._discharge_open(data)
             cap = self._limit_cap(data, Direction.DISCHARGE)
-        elif self._return_open(data):
+        elif return_open:
             # Upper-bound export: the charge is refused at the upper bound, so
             # the surplus exports through the discharge direction instead.
             floor = self._return_floor(data, self._cap(data, Direction.DISCHARGE))
@@ -961,9 +973,12 @@ class ZendureController(TrimMixin, ProtectionMixin, LowDemandMixin):
         allow_charge = mode_charge and not full
         # Evaluated every cycle whatever the mode, so the pass-through state
         # machine runs at the meter's cadence; a charge-only mode would
-        # otherwise freeze it with a stale episode.
+        # otherwise freeze it with a stale episode. The call must stay outside
+        # the `and`: with it short-circuited, charge-only never ran the
+        # machine at all.
         return_open = self._return_open(data)
-        allow_discharge = mode_discharge and (self._discharge_open(data) or return_open)
+        discharge_open = self._discharge_open(data)
+        allow_discharge = mode_discharge and (discharge_open or return_open)
 
         # Both thresholds are a distance from zero, expressed as a positive
         # number of watts. Which side of zero is in the name, not in the sign:

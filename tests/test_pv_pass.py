@@ -305,3 +305,32 @@ def test_below_the_lower_limit_no_discharge_is_written(monkeypatch):
     cycle(c, data)
     assert data["outputLimit"] == 0, "the discharge stays closed until the limit"
     assert sent(c) == [], "no discharge is ordered into a pack under its limit"
+
+
+def test_charge_only_still_refreshes_the_pass_episode(monkeypatch):
+    """A mode that rules discharge out must not freeze an episode stale."""
+    c, _ = battery(monkeypatch)
+    assert c._discharge_open(empty_battery(60)) is True
+    data = empty_battery(200)
+    c._smart_gate(data, C.MODE_SMART_CHARGE)
+    assert c.pass_state.watts == 200.0, "the shown wattage follows the panels"
+    assert c._smart_gate(data, C.MODE_SMART_CHARGE).allow_discharge is False
+
+    data["socLimit"] = 0
+    data["electricLevel"] = 20
+    c._smart_gate(data, C.MODE_SMART_CHARGE)
+    assert c.pass_state.active is False, "leaving the bound ends the episode"
+
+
+def test_a_manual_cycle_does_not_keep_a_stale_pass(monkeypatch):
+    """The mode loop refreshes the boundary even in modes that ignore it."""
+    c, _ = battery(monkeypatch, **{C.OPT_OPERATION_MODE: C.MODE_MANUAL, C.OPT_MANUAL_POWER: 0})
+    assert c._discharge_open(empty_battery(60)) is True
+    data = empty_battery(200)
+    data.update({"socLimit": 0, "electricLevel": 20, "inputLimit": 0, "outputLimit": 0,
+                 "smartMode": 1, "acMode": C.AC_MODE_CHARGE})
+    c.coordinator.data = data
+    c.coordinator.restart_seq = 0
+    c.coordinator.updated_at = C.dt_util.utcnow()
+    asyncio.run(c._run())
+    assert c.pass_state.active is False

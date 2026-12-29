@@ -154,6 +154,16 @@ def test_quick_charge_charges_when_grid_return_off(monkeypatch):
     assert data["inputLimit"] == 2400, "without grid return the charge keeps its order"
 
 
+def test_quick_charge_clears_a_stale_lower_bound_pass(monkeypatch):
+    c = quick_controller(monkeypatch)
+    assert c._discharge_open(empty_battery(200)) is True
+    data = full_battery(500)
+    asyncio.run(c._apply_quick(data, direction=Direction.CHARGE))
+    assert c.pass_state.active is False
+    assert c.return_state.active is True
+    assert c.return_state.watts == 500.0
+
+
 def test_quick_charge_charges_when_not_full(monkeypatch):
     c = quick_controller(monkeypatch)
     data = full_battery(500)
